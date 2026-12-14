@@ -123,6 +123,25 @@ test('real-3：順序打亂、沒有「往期」字樣、往期字母黏號碼',
   eq(r.pct, { S: 51, B: 49, E: 43, O: 57 });
   eq(r.past, past('SE8 BO15 SO11 BE22 SE4 BO21 SO9 BE14 SE10 BO23'));
 });
+test('real-4：聊天室疊在上方、徽章上的 % 沒被辨識（只剩 47 53 46 54）', () => {
+  const r = C.parseText(fixture('real-4-chat-overlay.txt'));
+  eq(r.pct, { S: 47, B: 53, E: 46, O: 54 });
+  eq(r.countdown, 35); eq(r.pool, 109565); eq(r.players, 19);
+  eq(r.past, past('BE16 BO15 SO13 SE10 BE14 BE14 BE16 SO13 SO1 BO23'));
+  eq(r.warnings, []);
+});
+test('real-4＋上一則 LuckyHint 通知橫幅：不再讀成 S46/B9、倒數 6s', () => {
+  const r = C.parseText(fixture('real-4-with-banner.txt'));
+  eq(r.pct, { S: 47, B: 53, E: 46, O: 54 }); eq(r.countdown, 35);
+});
+test('混進雜訊 % 時用 S+B=100、E+O=100 配對', () => {
+  eq(C.parseText('任務 9% S B E O 47% 53% 46% 54%').pct, { S: 47, B: 53, E: 46, O: 54 });
+  eq(C.parseText('S B E 0\n47%\n53\n46%\n54').pct, { S: 47, B: 53, E: 46, O: 54 });
+  eq(C.parseText('SBEO 47 53 46 54').pct, { S: 47, B: 53, E: 46, O: 54 });
+});
+test('裸數字加總不是 100 就不硬配（號碼格的 0 不會被當比例）', () => {
+  eq(C.parseText('S B E O\n0 1 2 3 4 5 6\n0 0 0 0').pct, { S: null, B: null, E: null, O: null });
+});
 test('往期字母與號碼分兩串也能對上', () => {
   const r = C.parseText('往期\nNew\nBE SO SE BO\n14 5 8 19');
   eq(r.past, past('BE14 SO5 SE8 BO19'));
@@ -138,6 +157,9 @@ test('空字串不爆炸', () => {
 console.log('端到端：截圖文字 → 提示');
 test('real-1 → ⛔ 跳過（S46/B54、E45/O55 未傾斜）', () => {
   eq(C.hintText(C.strategyB(C.parseText(fixture('real-1-liveText.txt')).pct, DEF)), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）');
+});
+test('real-4（含舊通知橫幅）→ ⛔ 跳過，沒有辨識不全', () => {
+  eq(runHint(fixture('real-4-with-banner.txt')), '⛔ 跳過（S47/B53、E46/O54 未傾斜）（' + C.REMINDER + '）｜倒數 35s');
 });
 test('skewed → 押 S 150、押 O 150', () => {
   const h = C.hintText(C.strategyB(C.parseText(fixture('skewed-synthetic.txt')).pct, DEF));
