@@ -11,7 +11,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
 
   // 三個 0~9 相加的組合數（總和 1000）；標準賠率 = 1000 / 組合數
   var COMBOS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 63, 69, 73, 75, 75, 73, 69, 63, 55, 45, 36, 28, 21, 15, 10, 6, 3, 1];
@@ -263,9 +263,57 @@
     return { past: [], spans: [] };
   }
 
+  function sums100(a, b) { return a > 0 && b > 0 && a < 100 && b < 100 && Math.abs(a + b - 100) <= 1; }
+
+  /** 依序找兩組相鄰且加總 ≈100 的數字（先 S/B 再 E/O）；找不到回 null */
+  function pairUp(vals) {
+    for (var i = 0; i + 3 < vals.length; i++) {
+      if (!sums100(vals[i], vals[i + 1])) continue;
+      for (var j = i + 2; j + 1 < vals.length; j++) {
+        if (sums100(vals[j], vals[j + 1])) return [vals[i], vals[i + 1], vals[j], vals[j + 1]];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * 彩色小徽章上的「47%」常被辨識成「47」（% 不見）：找到 S B E O 標籤，
+   * 取其後的裸數字，用 S+B=100、E+O=100 配對（號碼格的 0 不會誤中）。
+   */
+  function panelNumbers(text, excluded) {
+    var toks = findSpans(text, /[^\s]+/g).filter(function (s) { return !overlaps(excluded, s.start, s.end); }).map(function (s) { return s.m[0]; });
+    for (var i = 0; i < toks.length; i++) {
+      var labelAt = [];
+      if (/^SBE[O0]$/.test(toks[i])) labelAt = [i];
+      else if (toks[i] === 'S') {
+        var want = [/^B$/, /^E$/, /^[O0]$/], k = 0;
+        labelAt = [i];
+        for (var j = i + 1; j < toks.length && j <= i + 12 && k < 3; j++) {
+          if (want[k].test(toks[j])) { labelAt.push(j); k++; }
+        }
+        if (k < 3) continue;
+      } else continue;
+      var vals = [];
+      for (var t = i + 1; t < toks.length && t <= labelAt[labelAt.length - 1] + 12; t++) {
+        if (labelAt.indexOf(t) >= 0) continue;
+        var m = /^(\d{1,2}(?:\.\d+)?)%?$/.exec(toks[t]);
+        if (m) vals.push(parseFloat(m[1]));
+      }
+      var got = pairUp(vals);
+      if (got) return got;
+    }
+    return null;
+  }
+
+  // LuckyHint 自己的通知橫幅若還停在畫面上，會被一起截圖辨識（「比例 46%」「估 EV +9%」「倒數 6s」）→ 整行丟掉
+  var OWN_HINT_LINE = /LuckyHint|[⚠✅⛔]|押\s*[SBEO]\s*\d|辨識不全|比例封盤|封盤前|為估算|估\s*EV|倒數\s*\d|未傾斜|≠\s*100|[｜|]\s*比例\s*\d/;
+  function stripOwnHints(text) {
+    return text.split('\n').filter(function (l) { return !OWN_HINT_LINE.test(l); }).join('\n');
+  }
+
   /** 容錯解析 iOS「從影像擷取文字」/ Tesseract 的輸出 */
   function parseText(input) {
-    var text = normalizeText(input);
+    var text = stripOwnHints(normalizeText(input));
     var r = { pool: null, players: null, countdown: null, pct: { S: null, B: null, E: null, O: null }, past: [], warnings: [] };
     var excluded = [];
     // 日期、時間、No.30+、xx.xxk 餘額、往期 → 都不是獎池
@@ -276,6 +324,7 @@
     if (cd) { r.countdown = parseInt(cd.m[1], 10); excluded.push({ start: cd.start, end: cd.end }); }
 
     // 百分比：有標籤（S 46%）依標籤，否則依出現順序 S B E O
+    var preExcluded = excluded.slice(); // 徽章比例可能一半有 %、一半沒有，裸數字配對時要看得到 % 那幾個
     var pcts = findSpans(text, /(\d{1,3}(?:\.\d+)?)\s*%/g).filter(function (s) { return !overlaps(excluded, s.start, s.end); });
     var labeled = {};
     pcts.forEach(function (s) {
@@ -285,8 +334,13 @@
       excluded.push(s);
     });
     var keys = ['S', 'B', 'E', 'O'];
+    var paired = pairUp(pcts.map(function (s) { return parseFloat(s.m[1]); }));
+    var bare = paired ? null : panelNumbers(text, preExcluded);
     if (keys.every(function (k) { return labeled[k] !== undefined; })) {
       keys.forEach(function (k) { r.pct[k] = labeled[k]; });
+    } else if (paired || bare) {
+      // 依「S+B=100、E+O=100」配對：跳過混進來的雜訊 %，或徽章上 % 沒被辨識出來的裸數字
+      (paired || bare).forEach(function (v, i) { r.pct[keys[i]] = v; });
     } else {
       pcts.slice(0, 4).forEach(function (s, i) { r.pct[keys[i]] = parseFloat(s.m[1]); });
       if (pcts.length < 4) r.warnings.push('百分比只找到 ' + pcts.length + ' 個');

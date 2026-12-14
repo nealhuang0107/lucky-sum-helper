@@ -1,6 +1,6 @@
 // 離線快取：本站檔案 stale-while-revalidate；Tesseract（CDN）cache-first。
 // 改版時把 VERSION 加一，舊快取會在 activate 時清掉。
-const VERSION = 'v2';
+const VERSION = 'v3';
 const APP_CACHE = 'lsh-app-' + VERSION;
 const CDN_CACHE = 'lsh-cdn-' + VERSION;
 const APP_FILES = ['./', './index.html', './core.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
