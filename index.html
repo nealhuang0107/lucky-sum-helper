@@ -25,7 +25,7 @@ html,body{margin:0;background:var(--bg);color:var(--text);
   font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;font-size:17px;line-height:1.4}
 body{padding-top:var(--safe-t)}
 button,input,textarea,select{font:inherit;color:inherit}
-input,textarea{font-size:17px}
+input,textarea,select{font-size:17px}
 header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px 4px}
 header h1{font-size:18px;margin:0;color:var(--muted);font-weight:600}
 #srcTag{font-size:13px;color:var(--muted)}
@@ -40,38 +40,43 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
 .board{border-radius:20px;padding:16px;margin:6px 0 10px;border:2px solid var(--line);background:var(--card)}
 .board.go{background:var(--green2);border-color:var(--green)}
 .board.stop{background:var(--red2);border-color:var(--red)}
+.board.warn{background:var(--yellow2);border-color:var(--yellow)}
 .verdict{font-size:34px;font-weight:800;letter-spacing:1px;margin:0 0 8px}
 .board.go .verdict{color:#4ade80}
 .board.stop .verdict{color:#f87171}
+.board.warn .verdict{color:var(--yellow)}
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
-.pick{background:rgba(0,0,0,.35);border-radius:14px;padding:8px 12px;min-width:92px;text-align:center}
-.pick .n{font-size:30px;font-weight:800;line-height:1}
-.pick .amt{font-size:22px;font-weight:700;color:var(--gold)}
-.pick .meta{font-size:12px;color:var(--muted)}
+.pick{background:rgba(0,0,0,.35);border-radius:14px;padding:8px 12px;min-width:110px;text-align:center}
+.pick .n{font-size:38px;font-weight:800;line-height:1}
+.pick .amt{font-size:24px;font-weight:700;color:var(--gold)}
+.pick .meta{font-size:13px;color:var(--muted)}
 .pick.ext .n{color:#93c5fd}
 .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
 .kv div{background:rgba(0,0,0,.25);border-radius:10px;padding:6px 8px}
 .kv b{display:block;font-size:20px}
 .kv span{font-size:12px;color:var(--muted)}
 .reasons{margin:6px 0 0;padding-left:20px;font-size:15px}
-.bline{font-size:18px;font-weight:700;margin:6px 0}
 .notice{font-size:13px;color:var(--yellow);margin-top:10px}
-.board .actions{display:flex;gap:8px;margin-top:10px}
+.hint{font-size:13px;background:rgba(0,0,0,.3);border-radius:10px;padding:8px;margin-top:8px;word-break:break-all}
 
 /* 確認表 */
 .grid28{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cell{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:3px 2px;text-align:center}
 .cell label{display:block;font-size:13px;font-weight:700;color:var(--muted)}
 .cell input{width:100%;border:0;background:transparent;text-align:center;font-size:16px;padding:2px 0;font-weight:700}
-.cell.flag{background:var(--yellow2);border-color:var(--yellow)}
 .cell.hot{background:var(--green2);border-color:var(--green)}
 .cell.core label{color:#cbd5e1}
-.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
 .field{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:4px 8px}
 .field label{display:block;font-size:12px;color:var(--muted)}
-.field input{width:100%;border:0;background:transparent;font-size:18px;font-weight:700;padding:2px 0}
+.field input{width:100%;border:0;background:transparent;font-size:22px;font-weight:800;padding:2px 0}
 .field.flag{background:var(--yellow2);border-color:var(--yellow)}
-.poolrow{display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:2px 6px;font-size:13px}
+.chip:first-child{border-color:var(--gold)}
+details.card summary{font-weight:700;color:var(--muted);cursor:pointer}
+details.card[open] summary{margin-bottom:8px}
 
 /* 按鈕 */
 .btn{appearance:none;border:0;border-radius:14px;padding:12px 14px;font-weight:700;background:var(--card2);border:1px solid var(--line);min-height:48px}
@@ -80,6 +85,8 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
 .btn.danger{background:var(--red);border-color:var(--red)}
 .btn.block{width:100%}
 .btn:active{transform:scale(.97)}
+.btnrow{display:flex;gap:8px;margin-top:10px}
+.btnrow .btn{white-space:nowrap}
 
 /* 底部操作區 */
 .dock{position:fixed;left:0;right:0;bottom:0;background:rgba(11,18,32,.96);backdrop-filter:blur(10px);
@@ -99,13 +106,11 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
 .sheet textarea{width:100%;min-height:150px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px}
 .sheet .row{display:flex;gap:8px;margin-top:10px}
 .sheet .row .btn{flex:1}
-.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.quick .q{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:6px;text-align:center}
-.quick .q label{display:block;font-size:24px;font-weight:800}
-.quick .q input{width:100%;font-size:26px;font-weight:800;text-align:center;border:0;background:rgba(0,0,0,.3);border-radius:10px;padding:6px 0}
-.quick .btn{font-size:22px}
-.toggle{display:flex;align-items:center;gap:10px;margin:10px 0;font-size:16px}
-.toggle input{width:24px;height:24px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quick .q{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px;text-align:center}
+.quick .q label{display:block;font-size:20px;font-weight:800}
+.quick .q input{width:100%;font-size:34px;font-weight:800;text-align:center;border:0;background:rgba(0,0,0,.3);border-radius:10px;padding:8px 0}
+.quick .q small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
 
 /* 歷史 / 設定 */
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
@@ -120,10 +125,10 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
 .hist-item .res{display:flex;align-items:center;gap:8px}
 .hist-item .res input{width:76px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center;font-weight:700}
 .hist-item .res .btn{min-height:40px;padding:6px 10px;font-size:14px}
-.setting{display:grid;grid-template-columns:1fr 120px;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.setting{display:grid;grid-template-columns:1fr 130px;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
 .setting:first-of-type{border-top:0}
 .setting small{display:block;color:var(--muted);font-size:12px}
-.setting input{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:right;font-weight:700;width:100%}
+.setting input,.setting select{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:right;font-weight:700;width:100%}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + var(--safe-b));background:#000c;padding:10px 16px;border-radius:12px;z-index:40;font-size:15px;max-width:90vw}
 #toast[hidden]{display:none}
 </style>
@@ -139,23 +144,39 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
   <section class="page" id="page-analyze">
     <div id="board" class="board"></div>
 
-    <div class="card" id="confirmCard">
-      <h2>辨識結果確認表（可直接點改，黃格＝缺漏或可疑）</h2>
-      <div class="grid28" id="grid28"></div>
+    <div class="card">
+      <h2>辨識結果確認表（可直接點改，黃格＝缺漏或加總不是 100%）</h2>
       <div class="row4" id="pctRow"></div>
-      <div class="poolrow">
-        <div class="field" id="poolField"><label for="poolInput">總獎池</label><input id="poolInput" inputmode="numeric" autocomplete="off" placeholder="例 1,234,567"></div>
+      <div class="row3">
+        <div class="field"><label for="poolInput">總獎池</label><input id="poolInput" inputmode="numeric" autocomplete="off"></div>
+        <div class="field"><label for="playersInput">人數</label><input id="playersInput" inputmode="numeric" autocomplete="off"></div>
+        <div class="field"><label>倒數</label><input id="countdownOut" readonly></div>
+      </div>
+      <div class="small muted" style="margin-top:8px">往期（最左為最新）：</div>
+      <div class="chips" id="pastChips"></div>
+      <div class="btnrow">
+        <button class="btn block" id="btnRecordManual" type="button">記錄本局（手動修正後）</button>
         <button class="btn" id="btnClearState" type="button">清空</button>
       </div>
     </div>
+
+    <details class="card" id="manualA">
+      <summary>策略 A：手動包號（進階，預設收合）</summary>
+      <p class="small" style="color:var(--yellow)">遊戲畫面不顯示各號碼的全場投注（格子下方是你自己的下注金額，不是賠率），需自行取得各號賠率才能用。</p>
+      <div class="grid28" id="grid28"></div>
+      <label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px"><input type="checkbox" id="poolAssumed"> 獎池未知時視為已達門檻</label>
+      <div id="aResult" style="margin-top:8px"></div>
+    </details>
   </section>
 
   <!-- 歷史頁 -->
   <section class="page" id="page-history" hidden>
     <div class="card">
-      <h2>策略成績（只計已填開獎號碼的局）</h2>
+      <h2>策略 B 成績（估算，只計已有開獎號碼的局）</h2>
       <div class="stats" id="stats"></div>
-      <div class="row" style="display:flex;gap:8px;margin-top:10px">
+      <div id="statsA"></div>
+      <p class="small muted">每次用網頁解析截圖文字都會自動記錄一局；下一次解析時用「往期」列自動補登開獎號碼。iOS 捷徑＋Scriptable 路徑不會寫入這裡。</p>
+      <div class="btnrow">
         <button class="btn block" id="btnExport" type="button">匯出 CSV</button>
         <button class="btn danger block" id="btnClearHist" type="button">清除全部</button>
       </div>
@@ -168,7 +189,7 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
     <div class="card">
       <h2>參數（存在本機）</h2>
       <form id="settingsForm"></form>
-      <div style="display:flex;gap:8px;margin-top:10px">
+      <div class="btnrow">
         <button class="btn primary block" id="btnSaveSettings" type="button">儲存</button>
         <button class="btn block" id="btnResetSettings" type="button">恢復預設</button>
       </div>
@@ -187,7 +208,7 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
   <div class="acts" id="acts">
     <button class="btn" id="btnPaste" type="button">📋 貼文字</button>
     <button class="btn" id="btnShot" type="button">🖼 截圖辨識</button>
-    <button class="btn primary" id="btnQuick" type="button">⌨️ 快輸</button>
+    <button class="btn primary" id="btnQuick" type="button">⌨️ 比例快輸</button>
   </div>
   <div class="tabs">
     <button type="button" data-page="analyze" class="on">分析</button>
@@ -223,448 +244,34 @@ main{padding:6px 12px calc(150px + var(--safe-b))}
   </div>
 </div>
 
-<!-- 手動快輸面板 -->
+<!-- 比例快輸面板 -->
 <div class="sheet" id="sheetQuick" hidden>
   <div class="panel">
-    <h3>核心區 10~17 快輸（只填看到的高賠率）</h3>
-    <div class="quick" id="quickGrid"></div>
-    <label class="toggle"><input type="checkbox" id="quickPoolOk" checked> 獎池已達門檻（未填獎池時採用）</label>
+    <h3>S / E 比例快輸（B、O 自動補成 100%）</h3>
+    <div class="quick">
+      <div class="q"><label for="qS">S %</label><input id="qS" inputmode="decimal" autocomplete="off"><small id="qB">B —</small></div>
+      <div class="q"><label for="qE">E %</label><input id="qE" inputmode="decimal" autocomplete="off"><small id="qO">O —</small></div>
+    </div>
+    <div class="row"><button class="btn go" type="button" id="btnQuickGo" style="font-size:22px">計算</button></div>
     <div class="row"><button class="btn block" type="button" data-close>取消</button></div>
   </div>
 </div>
 
 <div id="toast" hidden></div>
 
-<script>
-/* ===== CORE:BEGIN — 純函式核心邏輯（tests/run-tests.mjs 會擷取這段測試） ===== */
-var LuckyCore = (function () {
-  'use strict';
-
-  // 三個 0~9 相加的組合數（總和 1000）
-  var COMBOS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 63, 69, 73, 75, 75, 73, 69, 63, 55, 45, 36, 28, 21, 15, 10, 6, 3, 1];
-  var TOTAL = 1000;
-  var STD_ODDS = COMBOS.map(function (c) { return TOTAL / c; });
-  var CORE_RANGE = [10, 17];
-  var EXT_RANGE = [8, 19];
-  var LOW_RATIO = 0.3;   // 低於標準賠率 0.3 倍 → 可疑
-  var HIGH_RATIO = 20;   // 高於標準賠率 20 倍 → 可疑（多半是 OCR 數字黏在一起）
-
-  var SETTING_SPECS = {
-    feePct:      { def: 0,      min: 0,    max: 50,      label: '平台抽成 %', hint: 'EV 與溢價判定都會扣掉' },
-    premiumMult: { def: 2.5,    min: 1,    max: 20,      label: '溢價倍數門檻', hint: '動態賠率(扣抽成) ÷ 標準賠率' },
-    poolMin:     { def: 300000, min: 0,    max: 1e10,    label: '獎池門檻', hint: '低於此值策略 A 不下注' },
-    skewLow:     { def: 38,     min: 1,    max: 49,      label: '傾斜門檻（冷門 ≤ %）', hint: '策略 B' },
-    skewHigh:    { def: 62,     min: 51,   max: 99,      label: '傾斜門檻（熱門 ≥ %）', hint: '策略 B' },
-    budget:      { def: 1000,   min: 1,    max: 1e9,     label: '單局預算', hint: '策略 A 配注總額' },
-    unit:        { def: 10,     min: 1,    max: 1e7,     label: '下注單位', hint: '每號金額取此倍數' }
-  };
-
-  function defaultSettings() {
-    var o = {};
-    Object.keys(SETTING_SPECS).forEach(function (k) { o[k] = SETTING_SPECS[k].def; });
-    return o;
-  }
-
-  function toNum(v) {
-    if (v === null || v === undefined || v === '') return null;
-    var n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, '').trim());
-    return isFinite(n) ? n : null;
-  }
-
-  /** 解析失敗或超出範圍的欄位一律回到預設值；回傳 { settings, fixed:[欄位名] } */
-  function sanitizeSettingsDetailed(raw) {
-    var src = (raw && typeof raw === 'object') ? raw : {};
-    var out = {}, fixed = [];
-    Object.keys(SETTING_SPECS).forEach(function (k) {
-      var spec = SETTING_SPECS[k];
-      var v = toNum(src[k]);
-      if (v === null || v < spec.min || v > spec.max) {
-        if (src[k] !== undefined) fixed.push(k);
-        v = spec.def;
-      }
-      out[k] = v;
-    });
-    if (out.skewLow >= out.skewHigh) { out.skewLow = SETTING_SPECS.skewLow.def; out.skewHigh = SETTING_SPECS.skewHigh.def; fixed.push('skewLow', 'skewHigh'); }
-    if (out.unit > out.budget) { out.unit = Math.min(SETTING_SPECS.unit.def, out.budget); fixed.push('unit'); }
-    return { settings: out, fixed: fixed };
-  }
-  function sanitizeSettings(raw) { return sanitizeSettingsDetailed(raw).settings; }
-
-  function effOdds(odds, feePct) { return odds * (1 - (feePct || 0) / 100); }
-
-  function emptyState() {
-    return { pool: null, poolAssumed: false, pct: { S: null, B: null, E: null, O: null }, odds: new Array(28).fill(null) };
-  }
-
-  /** 依 1/賠率 比例分配預算，金額取下注單位倍數（最大餘數法） */
-  function allocate(picks, budget, unit) {
-    var list = (picks || []).filter(function (p) { return p && p.eff > 0; });
-    if (!list.length || !(budget > 0) || !(unit > 0)) return { bets: [], total: 0, coverage: 0, expReturn: 0, ev: 0, evPct: 0 };
-    var W = list.reduce(function (s, p) { return s + 1 / p.eff; }, 0);
-    var totalUnits = Math.floor(budget / unit + 1e-9);
-    var rows = list.map(function (p) {
-      var rawUnits = totalUnits * (1 / p.eff) / W;
-      return { n: p.n, odds: p.odds, eff: p.eff, units: Math.floor(rawUnits + 1e-9), rem: rawUnits - Math.floor(rawUnits + 1e-9) };
-    });
-    var left = totalUnits - rows.reduce(function (s, r) { return s + r.units; }, 0);
-    rows.slice().sort(function (a, b) { return b.rem - a.rem || a.n - b.n; }).forEach(function (r) {
-      if (left > 0) { r.units++; left--; }
-    });
-    var bets = rows.map(function (r) {
-      var amount = r.units * unit;
-      return { n: r.n, odds: r.odds, eff: r.eff, amount: amount, payout: amount * r.eff, prob: COMBOS[r.n] / TOTAL };
-    });
-    var total = 0, coverage = 0, expReturn = 0;
-    bets.forEach(function (b) {
-      total += b.amount;
-      if (b.amount > 0) coverage += b.prob;
-      expReturn += b.prob * b.payout;
-    });
-    var ev = expReturn - total;
-    return { bets: bets, total: total, coverage: coverage, expReturn: expReturn, ev: ev, evPct: total > 0 ? ev / total : 0 };
-  }
-
-  /** 策略 A：中間區超額溢價包號 */
-  function strategyA(state, settings) {
-    var s = settings || defaultSettings();
-    var res = { status: 'skip', reasons: [], picks: [], scanned: [], alloc: null };
-    var poolOk = state.pool !== null && state.pool !== undefined ? state.pool >= s.poolMin : !!state.poolAssumed;
-    if (state.pool === null || state.pool === undefined) {
-      if (!state.poolAssumed) { res.reasons.push('獎池未知（請填獎池）'); return res; }
-    } else if (!poolOk) {
-      res.reasons.push('獎池 ' + Math.round(state.pool).toLocaleString('en-US') + ' < 門檻 ' + s.poolMin.toLocaleString('en-US'));
-      return res;
-    }
-    for (var n = EXT_RANGE[0]; n <= EXT_RANGE[1]; n++) {
-      var o = state.odds[n];
-      if (!(o > 0)) continue;
-      var eff = effOdds(o, s.feePct);
-      var premium = eff / STD_ODDS[n];
-      var zone = (n >= CORE_RANGE[0] && n <= CORE_RANGE[1]) ? 'core' : 'ext';
-      var row = { n: n, odds: o, eff: eff, std: STD_ODDS[n], premium: premium, zone: zone };
-      res.scanned.push(row);
-      if (premium >= s.premiumMult) res.picks.push(row);
-    }
-    if (!res.scanned.length) { res.reasons.push('8~19 號沒有可用賠率'); return res; }
-    if (!res.picks.length) {
-      var best = res.scanned.slice().sort(function (a, b) { return b.premium - a.premium; })[0];
-      res.reasons.push('8~19 號無溢價 ≥ ' + s.premiumMult + ' 倍（最高 ' + best.n + ' 號 ' + best.premium.toFixed(2) + ' 倍）');
-      return res;
-    }
-    res.picks.sort(function (a, b) { return (a.zone === b.zone ? 0 : a.zone === 'core' ? -1 : 1) || a.n - b.n; });
-    res.alloc = allocate(res.picks, s.budget, s.unit);
-    if (res.alloc.total <= 0) { res.reasons.push('預算不足一個下注單位'); return res; }
-    res.status = 'bet';
-    return res;
-  }
-
-  /** 策略 B：大小單雙極端反壓 */
-  function strategyB(pct, settings) {
-    var s = settings || defaultSettings();
-    var p = pct || {};
-    return [['S', 'B'], ['E', 'O']].map(function (pair) {
-      var a = toNum(p[pair[0]]), b = toNum(p[pair[1]]);
-      var r = { pair: pair.join('/'), status: 'unknown', side: null, share: null, estEvPct: null, reason: '' };
-      if (a === null || b === null || a + b <= 0) { r.reason = pair.join('/') + ' 比例缺漏'; return r; }
-      var shareA = a / (a + b) * 100, shareB = 100 - shareA;
-      var low = Math.min(shareA, shareB), high = Math.max(shareA, shareB);
-      var lowSide = shareA <= shareB ? pair[0] : pair[1];
-      if (low <= s.skewLow && high >= s.skewHigh) {
-        r.status = 'bet'; r.side = lowSide; r.share = low;
-        // 彩池制估算：冷門方賠率 ≈ (1-抽成) / 冷門方佔比，勝率 50%
-        r.estEvPct = 0.5 * (1 - s.feePct / 100) / (low / 100) - 1;
-        r.reason = pair.join('/') + ' 傾斜 ' + Math.round(shareA) + '% / ' + Math.round(shareB) + '%，反壓冷門 ' + lowSide;
-      } else {
-        r.status = 'skip';
-        r.reason = pair.join('/') + ' ' + Math.round(shareA) + '% / ' + Math.round(shareB) + '%：' + (low >= 40 ? '無套利空間，跳過' : '接近但未達門檻，跳過');
-      }
-      return r;
-    });
-  }
-
-  function analyze(state, settings) {
-    var s = sanitizeSettings(settings);
-    var a = strategyA(state, s);
-    var b = strategyB(state.pct, s);
-    var bBets = b.filter(function (x) { return x.status === 'bet'; });
-    return { a: a, b: b, go: a.status === 'bet' || bBets.length > 0, flags: validate(state) };
-  }
-
-  /** 確認表的可疑標記 */
-  function validate(state) {
-    var cells = state.odds.map(function (o, n) {
-      if (o === null || o === undefined || !isFinite(o) || o <= 0) return 'missing';
-      if (o < STD_ODDS[n] * LOW_RATIO) return 'low';
-      if (o > STD_ODDS[n] * HIGH_RATIO) return 'high';
-      return 'ok';
-    });
-    var pct = {};
-    ['S', 'B', 'E', 'O'].forEach(function (k) { pct[k] = toNum(state.pct[k]) === null ? 'missing' : 'ok'; });
-    [['S', 'B'], ['E', 'O']].forEach(function (pr) {
-      var a = toNum(state.pct[pr[0]]), b = toNum(state.pct[pr[1]]);
-      if (a !== null && b !== null && Math.abs(a + b - 100) > 3) { pct[pr[0]] = 'bad'; pct[pr[1]] = 'bad'; }
-    });
-    var pool = state.pool === null || state.pool === undefined ? 'missing' : 'ok';
-    return { cells: cells, pct: pct, pool: pool };
-  }
-
-  /* ---------- Parser ---------- */
-  function normalizeText(t) {
-    return String(t || '')
-      .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
-      .replace(/％/g, '%').replace(/，/g, ',').replace(/．/g, '.').replace(/：/g, ':')
-      .replace(/(\d)\s*,\s*(\d{3})(?!\d)/g, '$1,$2');
-  }
-
-  function findSpans(text, re) {
-    var out = [], m;
-    re.lastIndex = 0;
-    while ((m = re.exec(text))) { out.push({ start: m.index, end: m.index + m[0].length, m: m }); if (m[0] === '') re.lastIndex++; }
-    return out;
-  }
-  function overlaps(spans, s, e) { return spans.some(function (x) { return s < x.end && e > x.start; }); }
-
-  function tokenize(text) {
-    return findSpans(text, /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g).map(function (sp) {
-      var raw = sp.m[0];
-      return { raw: raw, v: parseFloat(raw.replace(/,/g, '')), start: sp.start, end: sp.end, comma: raw.indexOf(',') >= 0 };
-    });
-  }
-
-  function buildTemplate(kind) {
-    var slots = [], n, r, c;
-    if (kind === 'interleaved') {
-      for (n = 0; n < 28; n++) { slots.push({ t: 'L', n: n }); slots.push({ t: 'X', n: n }); }
-    } else if (kind === 'rows') {
-      for (r = 0; r < 4; r++) {
-        for (c = 0; c < 7; c++) slots.push({ t: 'L', n: r * 7 + c });
-        for (c = 0; c < 7; c++) slots.push({ t: 'X', n: r * 7 + c });
-      }
-    } else if (kind === 'labelsFirst') {
-      for (n = 0; n < 28; n++) slots.push({ t: 'L', n: n });
-      for (n = 0; n < 28; n++) slots.push({ t: 'X', n: n });
-    } else { // oddsOnly：完全讀不到號碼時，28 個數字依序對應
-      for (n = 0; n < 28; n++) slots.push({ t: 'X', n: n });
-    }
-    return slots;
-  }
-
-  /** 以編輯距離對齊數字序列與版型；號碼格需值相等，賠率格可配任意數 */
-  function align(tokens, slots) {
-    var N = tokens.length, M = slots.length, INF = 1e9;
-    var SKIP_TOKEN = 1, SKIP_EDGE = 0.3, SKIP_SLOT = 1, LABEL_MISREAD = 2.5;
-    var dp = [], bt = [];
-    for (var i = 0; i <= N; i++) { dp.push(new Float64Array(M + 1).fill(INF)); bt.push(new Int8Array(M + 1)); }
-    dp[0][0] = 0;
-    for (i = 0; i <= N; i++) {
-      for (var j = 0; j <= M; j++) {
-        var cur = dp[i][j];
-        if (cur >= INF) continue;
-        if (i < N) { // 略過雜訊數字
-          var c1 = cur + (j === 0 || j === M ? SKIP_EDGE : SKIP_TOKEN);
-          if (c1 < dp[i + 1][j]) { dp[i + 1][j] = c1; bt[i + 1][j] = 1; }
-        }
-        if (j < M) { // 版型格缺漏
-          var c2 = cur + SKIP_SLOT;
-          if (c2 < dp[i][j + 1]) { dp[i][j + 1] = c2; bt[i][j + 1] = 2; }
-        }
-        if (i < N && j < M) { // 配對
-          var sl = slots[j], tk = tokens[i], c3;
-          if (sl.t === 'L') c3 = (tk.v === sl.n) ? 0 : LABEL_MISREAD;
-          // 賠率格的值剛好等於本格或下一格號碼 → 多半是該格賠率缺漏，輕微扣分讓對齊偏向「缺格」
-          else c3 = !(tk.v > 0) ? 1 : ((tk.v === sl.n || tk.v === sl.n + 1) ? 0.1 : 0);
-          c3 += cur;
-          if (c3 < dp[i + 1][j + 1]) { dp[i + 1][j + 1] = c3; bt[i + 1][j + 1] = 3; }
-        }
-      }
-    }
-    var odds = new Array(28).fill(null), labelsHit = 0;
-    i = N; j = M;
-    while (i > 0 || j > 0) {
-      var k = bt[i][j];
-      if (k === 1) i--;
-      else if (k === 2) j--;
-      else if (k === 3) {
-        var s2 = slots[j - 1], t2 = tokens[i - 1];
-        if (s2.t === 'X' && t2.v > 0) odds[s2.n] = t2.v;
-        if (s2.t === 'L' && t2.v === s2.n) labelsHit++;
-        i--; j--;
-      } else break;
-    }
-    return { cost: dp[N][M], odds: odds, labelsHit: labelsHit };
-  }
-
-  /** 容錯解析 iOS 原況文字 / Tesseract 輸出 */
-  function parseText(input) {
-    var text = normalizeText(input);
-    var result = { pool: null, pct: { S: null, B: null, E: null, O: null }, odds: new Array(28).fill(null), layout: null, warnings: [] };
-    var excluded = [];
-    // 時間、日期不是資料
-    findSpans(text, /\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?/g).forEach(function (s) { excluded.push(s); });
-
-    // 1) 百分比 S B E O
-    var pcts = findSpans(text, /(\d{1,3}(?:\.\d+)?)\s*%/g).filter(function (s) { return !overlaps(excluded, s.start, s.end); });
-    var labeled = {};
-    pcts.forEach(function (s) {
-      var before = text.slice(Math.max(0, s.start - 8), s.start);
-      var lm = before.match(/(?:^|[^A-Za-z])([SBEOsbeo])[^A-Za-z0-9%]*$/);
-      if (lm) { var key = lm[1].toUpperCase(); if (labeled[key] === undefined) labeled[key] = parseFloat(s.m[1]); }
-      excluded.push(s);
-    });
-    var keys = ['S', 'B', 'E', 'O'];
-    if (keys.every(function (k) { return labeled[k] !== undefined; })) {
-      keys.forEach(function (k) { result.pct[k] = labeled[k]; });
-    } else {
-      pcts.slice(0, 4).forEach(function (s, idx) { result.pct[keys[idx]] = parseFloat(s.m[1]); });
-      if (pcts.length < 4) result.warnings.push('百分比只找到 ' + pcts.length + ' 個');
-    }
-
-    // 2) 獎池：關鍵字優先，否則取最大的金額數字
-    var tokens = tokenize(text).filter(function (t) { return !overlaps(excluded, t.start, t.end); });
-    var poolTok = null;
-    var kw = /(?:總?[獎奖彩]池|jackpot|pool|prize)/i.exec(text);
-    if (kw) {
-      poolTok = tokens.filter(function (t) { return t.start >= kw.index + kw[0].length && t.start - (kw.index + kw[0].length) <= 20 && t.v >= 1000; })[0] || null;
-    }
-    if (!poolTok) {
-      var cands = tokens.filter(function (t) { return t.comma && t.v >= 10000 && t.v < 1e11; });
-      if (!cands.length) cands = tokens.filter(function (t) { return t.v >= 10000 && t.v < 1e10 && t.v === Math.floor(t.v); });
-      cands.forEach(function (t) { if (!poolTok || t.v > poolTok.v) poolTok = t; });
-    }
-    if (poolTok) { result.pool = poolTok.v; excluded.push(poolTok); } else result.warnings.push('找不到獎池');
-
-    // 3) 0~27 網格
-    var grid = tokens.filter(function (t) { return t !== poolTok && t.v < 100000; });
-    var best = null;
-    ['interleaved', 'rows', 'labelsFirst', 'oddsOnly'].forEach(function (kind) {
-      var r = align(grid, buildTemplate(kind));
-      r.kind = kind;
-      if (!best || r.cost < best.cost - 1e-9) best = r;
-    });
-    if (best && grid.length) {
-      result.odds = best.odds;
-      result.layout = best.kind;
-      var miss = best.odds.filter(function (o) { return o === null; }).length;
-      if (miss) result.warnings.push('有 ' + miss + ' 格賠率沒解析到');
-    } else {
-      result.warnings.push('找不到 0~27 賠率');
-    }
-    return result;
-  }
-
-  /* ---------- 歷史紀錄 ---------- */
-  function isValidResult(v) { return v === null || (Number.isInteger(v) && v >= 0 && v <= 27); }
-
-  function sanitizeHistory(raw) {
-    if (!Array.isArray(raw)) return [];
-    return raw.filter(function (e) {
-      return e && typeof e === 'object' && typeof e.id === 'string' && typeof e.ts === 'string' &&
-        Array.isArray(e.picks) && Array.isArray(e.bSides) && isValidResult(e.result === undefined ? null : e.result) &&
-        e.picks.every(function (p) { return p && Number.isInteger(p.n) && p.n >= 0 && p.n <= 27 && p.amount >= 0 && p.eff > 0; });
-    }).map(function (e) {
-      return { id: e.id, ts: e.ts, pool: toNum(e.pool), picks: e.picks, total: toNum(e.total) || 0, bSides: e.bSides.filter(function (b) { return b && 'SBEO'.indexOf(b.side) >= 0; }), result: e.result === undefined ? null : e.result };
-    });
-  }
-
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function formatTs(d) {
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
-  }
-
-  function makeEntry(state, analysis, now) {
-    var d = now || new Date();
-    var picks = analysis.a.status === 'bet' ? analysis.a.alloc.bets.filter(function (b) { return b.amount > 0; }).map(function (b) {
-      return { n: b.n, odds: b.odds, eff: b.eff, amount: b.amount };
-    }) : [];
-    return {
-      id: d.getTime().toString(36) + Math.random().toString(36).slice(2, 6),
-      ts: formatTs(d), pool: state.pool, picks: picks,
-      total: picks.reduce(function (s, p) { return s + p.amount; }, 0),
-      bSides: analysis.b.filter(function (x) { return x.status === 'bet'; }).map(function (x) { return { pair: x.pair, side: x.side, share: x.share }; }),
-      result: null
-    };
-  }
-
-  function sideHit(side, n) {
-    if (side === 'S') return n <= 13;
-    if (side === 'B') return n >= 14;
-    if (side === 'E') return n % 2 === 0;
-    if (side === 'O') return n % 2 === 1;
-    return false;
-  }
-
-  function settle(entry) {
-    if (entry.result === null) return null;
-    var ret = 0;
-    entry.picks.forEach(function (p) { if (p.n === entry.result) ret += p.amount * p.eff; });
-    return { returned: ret, pnl: ret - entry.total, hit: ret > 0 };
-  }
-
-  function computeStats(entries) {
-    var st = { rounds: 0, settled: 0, unsettled: 0, invested: 0, returned: 0, pnl: 0, hits: 0, hitRate: null, roi: null, bCalls: 0, bHits: 0, bHitRate: null };
-    entries.forEach(function (e) {
-      st.rounds++;
-      if (e.result === null) { st.unsettled++; return; }
-      if (e.total > 0) {
-        var s = settle(e);
-        st.settled++; st.invested += e.total; st.returned += s.returned;
-        if (s.hit) st.hits++;
-      }
-      e.bSides.forEach(function (b) { st.bCalls++; if (sideHit(b.side, e.result)) st.bHits++; });
-    });
-    st.pnl = st.returned - st.invested;
-    if (st.settled) st.hitRate = st.hits / st.settled;
-    if (st.invested > 0) st.roi = st.pnl / st.invested;
-    if (st.bCalls) st.bHitRate = st.bHits / st.bCalls;
-    return st;
-  }
-
-  function csvCell(v) {
-    var s = v === null || v === undefined ? '' : String(v);
-    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  }
-  function toCsv(entries) {
-    var rows = [['時間', '獎池', '推薦號碼', '各號金額', '各號賠率(扣抽成)', '總投入', '策略B', '開獎號碼', '回收', '盈虧']];
-    entries.forEach(function (e) {
-      var s = settle(e);
-      rows.push([
-        e.ts, e.pool === null ? '' : e.pool,
-        e.picks.map(function (p) { return p.n; }).join(' '),
-        e.picks.map(function (p) { return p.n + ':' + p.amount; }).join(' '),
-        e.picks.map(function (p) { return p.n + ':' + (Math.round(p.eff * 100) / 100); }).join(' '),
-        e.total,
-        e.bSides.map(function (b) { return b.side; }).join(' '),
-        e.result === null ? '' : e.result,
-        s ? Math.round(s.returned * 100) / 100 : '',
-        s ? Math.round(s.pnl * 100) / 100 : ''
-      ]);
-    });
-    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
-  }
-
-  return {
-    COMBOS: COMBOS, TOTAL: TOTAL, STD_ODDS: STD_ODDS, CORE_RANGE: CORE_RANGE, EXT_RANGE: EXT_RANGE, SETTING_SPECS: SETTING_SPECS,
-    defaultSettings: defaultSettings, sanitizeSettings: sanitizeSettings, sanitizeSettingsDetailed: sanitizeSettingsDetailed,
-    toNum: toNum, effOdds: effOdds, emptyState: emptyState, allocate: allocate, strategyA: strategyA, strategyB: strategyB,
-    analyze: analyze, validate: validate, parseText: parseText, normalizeText: normalizeText,
-    sanitizeHistory: sanitizeHistory, makeEntry: makeEntry, settle: settle, sideHit: sideHit, computeStats: computeStats,
-    toCsv: toCsv, formatTs: formatTs
-  };
-})();
-/* ===== CORE:END ===== */
-</script>
-
+<script src="./core.js"></script>
 <script>
 (function () {
   'use strict';
-  var C = LuckyCore;
+  var C = window.LuckyCore;
   var KEY_SETTINGS = 'lsh.settings.v1', KEY_HISTORY = 'lsh.history.v1';
   var TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-  var APP_VERSION = '1.0.0';
+  var PCT_KEYS = ['S', 'B', 'E', 'O'];
 
   function $(s) { return document.querySelector(s); }
-  function fmt(n, d) { if (n === null || n === undefined || !isFinite(n)) return '—'; return Number(n).toLocaleString('en-US', { maximumFractionDigits: d === undefined ? 0 : d, minimumFractionDigits: 0 }); }
+  function fmt(n, d) { if (n === null || n === undefined || !isFinite(n)) return '—'; return Number(n).toLocaleString('en-US', { maximumFractionDigits: d === undefined ? 0 : d }); }
   function pctStr(x, d) { return x === null || x === undefined ? '—' : (x * 100).toFixed(d === undefined ? 1 : d) + '%'; }
+  function signed(x, d) { return (x >= 0 ? '+' : '') + fmt(x, d); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   /* ---------- 本機儲存（失敗時安全降級） ---------- */
@@ -681,155 +288,173 @@ var LuckyCore = (function () {
 
   var loaded = C.sanitizeSettingsDetailed(Store.get(KEY_SETTINGS, {}));
   var settings = loaded.settings;
-  var history = C.sanitizeHistory(Store.get(KEY_HISTORY, []));
+  var records = C.sanitizeHistory(Store.get(KEY_HISTORY, []));
   var state = C.emptyState();
-  var lastAnalysis = null;
-  var lastRecordedKey = '';
+  var lastB = null;
 
   var toastTimer = null;
   function toast(msg) {
     var t = $('#toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2600);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2800);
   }
 
-  /* ---------- 結果看板 ---------- */
+  function hasData() {
+    return state.pool !== null || PCT_KEYS.some(function (k) { return state.pct[k] !== null; }) || state.past.length > 0;
+  }
+
+  /* ---------- 結果看板（策略 B） ---------- */
   function renderBoard() {
-    var hasData = state.odds.some(function (o) { return o !== null; }) || state.pool !== null ||
-      ['S', 'B', 'E', 'O'].some(function (k) { return state.pct[k] !== null; });
     var board = $('#board');
-    if (!hasData) {
+    if (!hasData()) {
       board.className = 'board';
       board.innerHTML = '<div class="verdict" style="font-size:24px">等待輸入</div>' +
-        '<div class="muted">用 iOS 捷徑（背面輕點兩下）最快；也可以貼文字、截圖辨識或快輸。</div>' +
-        '<div class="notice">賠率封盤前仍會變動，此為當下畫面判斷</div>';
-      lastAnalysis = null;
+        '<div class="muted">最快：敲背面兩下跑 iOS 捷徑（通知直接給答案，不用離開遊戲）。這頁可貼文字、截圖辨識或比例快輸。</div>' +
+        '<div class="notice">' + esc(C.REMINDER) + '</div>';
+      lastB = null;
       return;
     }
-    var an = C.analyze(state, settings);
-    lastAnalysis = an;
-    var h = '';
-    board.className = 'board ' + (an.go ? 'go' : 'stop');
-    h += '<div class="verdict">' + (an.go ? '✅ 建議下注' : '⛔ 本局跳過觀望') + '</div>';
-    if (an.a.status === 'bet') {
-      var al = an.a.alloc;
-      h += '<div class="small muted">策略 A｜溢價包號（藍字＝擴展區 8~9、18~19）</div><div class="picks">';
-      al.bets.forEach(function (b) {
-        var p = an.a.picks.filter(function (x) { return x.n === b.n; })[0];
-        h += '<div class="pick ' + p.zone + '"><div class="n">' + b.n + '</div><div class="amt">' + fmt(b.amount) + '</div>' +
-          '<div class="meta">' + fmt(b.odds, 1) + 'x｜' + p.premium.toFixed(2) + '倍</div></div>';
-      });
-      h += '</div><div class="kv"><div><b>' + fmt(al.total) + '</b><span>總投入</span></div>' +
-        '<div><b>' + pctStr(al.coverage) + '</b><span>總覆蓋勝率</span></div>' +
-        '<div><b class="' + (al.ev >= 0 ? 'pos' : 'neg') + '">' + (al.ev >= 0 ? '+' : '') + fmt(al.ev) + '</b><span>預估 EV（' + (al.evPct >= 0 ? '+' : '') + pctStr(al.evPct) + '）</span></div></div>';
-      if (al.bets.some(function (b) { return b.amount === 0; })) h += '<div class="small" style="color:var(--yellow)">預算太少，部分號碼分不到一個下注單位</div>';
-    } else {
-      h += '<div class="small muted">策略 A：</div><ul class="reasons">' + an.a.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
+    var b = C.strategyB(state.pct, settings);
+    lastB = b;
+    var bets = b.filter(function (r) { return r.status === 'bet'; });
+    var incomplete = b.some(function (r) { return r.status === 'missing' || r.status === 'bad'; });
+    var cls = bets.length ? 'go' : incomplete ? 'warn' : 'stop';
+    var h = '<div class="verdict">' + (bets.length ? '✅ 建議下注' : incomplete ? '⚠️ 辨識不全' : '⛔ 本局跳過觀望') + '</div>';
+    if (bets.length) {
+      h += '<div class="picks">' + bets.map(function (r) {
+        return '<div class="pick"><div class="n">' + r.side + '</div><div class="amt">' + fmt(r.amount) + '</div>' +
+          '<div class="meta">比例 ' + fmt(r.share, 1) + '%｜估 EV ' + signed(r.evPct * 100, 0) + '%</div></div>';
+      }).join('') + '</div>';
     }
-    an.b.forEach(function (b) {
-      if (b.status === 'bet') h += '<div class="bline">策略 B：押 ' + b.side + '（冷門 ' + Math.round(b.share) + '%，估 EV ' + (b.estEvPct >= 0 ? '+' : '') + pctStr(b.estEvPct, 0) + '）</div>';
-    });
-    var bSkip = an.b.filter(function (b) { return b.status !== 'bet'; });
-    if (bSkip.length) h += '<ul class="reasons small muted">' + bSkip.map(function (b) { return '<li>' + esc(b.reason) + '</li>'; }).join('') + '</ul>';
-    var flagged = an.flags.cells.some(function (f, n) { return f === 'high' && n >= 8 && n <= 19; });
-    if (flagged) h += '<div class="small" style="color:var(--yellow)">⚠️ 8~19 有黃格（數值偏高可疑），下注前請核對</div>';
-    h += '<div class="notice">賠率封盤前仍會變動，此為當下畫面判斷</div>';
-    if (an.go) h += '<div class="actions"><button class="btn go block" id="btnRecord" type="button">記錄本局建議</button></div>';
+    h += '<ul class="reasons">' + b.filter(function (r) { return r.status !== 'bet'; }).map(function (r) {
+      var label = r.keys[0] + fmt(r.a, 1) + ' / ' + r.keys[1] + fmt(r.b, 1);
+      return '<li>' + (r.status === 'missing' ? esc(r.reason) : esc(label + '：' + r.reason)) + '</li>';
+    }).join('') + '</ul>';
+    h += '<div class="kv"><div><b>' + fmt(state.pool) + '</b><span>總獎池</span></div>' +
+      '<div><b>' + fmt(state.players) + '</b><span>人數</span></div>' +
+      '<div><b>' + (state.countdown === null ? '—' : state.countdown + 's') + '</b><span>解析時倒數</span></div></div>';
+    h += '<div class="small muted">賠率模式：' + esc(C.ODDS_MODES[settings.oddsMode]) + (settings.oddsMode === 'fixed' ? ' ' + settings.fixedOdds + 'x' : '') + '</div>';
+    h += '<div class="notice">' + esc(C.REMINDER) + '</div>';
+    h += '<div class="hint" id="hintLine">' + esc(C.hintText(b)) + '</div>';
+    board.className = 'board ' + cls;
     board.innerHTML = h;
-    var rb = $('#btnRecord'); if (rb) rb.onclick = recordRound;
+  }
+
+  /* ---------- 策略 A（手動） ---------- */
+  function renderA() {
+    var any = state.odds.some(function (o) { return o !== null; });
+    var box = $('#aResult');
+    var picks = [];
+    if (!any) { box.innerHTML = '<div class="small muted">輸入 8~19 號的賠率後才會計算。</div>'; }
+    else {
+      var a = C.strategyA(state, settings);
+      if (a.status === 'bet') {
+        picks = a.picks.map(function (p) { return p.n; });
+        var al = a.alloc;
+        box.innerHTML = '<div class="picks">' + al.bets.map(function (x) {
+          var p = a.picks.filter(function (q) { return q.n === x.n; })[0];
+          return '<div class="pick ' + p.zone + '"><div class="n">' + x.n + '</div><div class="amt">' + fmt(x.amount) + '</div><div class="meta">' + fmt(x.odds, 1) + 'x｜' + p.premium.toFixed(2) + '倍</div></div>';
+        }).join('') + '</div><div class="kv"><div><b>' + fmt(al.total) + '</b><span>總投入</span></div><div><b>' + pctStr(al.coverage) + '</b><span>覆蓋勝率</span></div>' +
+          '<div><b class="' + (al.ev >= 0 ? 'pos' : 'neg') + '">' + signed(al.ev) + '</b><span>預估 EV</span></div></div>';
+      } else {
+        box.innerHTML = '<ul class="reasons small">' + a.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>';
+      }
+    }
+    for (var n = 0; n < 28; n++) $('#cell' + n).classList.toggle('hot', picks.indexOf(n) >= 0);
   }
 
   /* ---------- 確認表 ---------- */
   function buildConfirm() {
-    var g = $('#grid28'), h = '';
+    $('#pctRow').innerHTML = PCT_KEYS.map(function (k) {
+      return '<div class="field" id="pf' + k + '"><label for="pct' + k + '">' + k + ' %</label><input id="pct' + k + '" data-k="' + k + '" inputmode="decimal" autocomplete="off"></div>';
+    }).join('');
+    $('#pctRow').addEventListener('input', function (e) {
+      var k = e.target.dataset.k; if (!k) return;
+      state.pct[k] = C.toNum(e.target.value); state.edited = true; refresh(false);
+    });
+    $('#poolInput').addEventListener('input', function (e) { state.pool = C.toNum(e.target.value); state.edited = true; refresh(false); });
+    $('#playersInput').addEventListener('input', function (e) { state.players = C.toNum(e.target.value); refresh(false); });
+    var h = '';
     for (var n = 0; n < 28; n++) {
       h += '<div class="cell' + (n >= 10 && n <= 17 ? ' core' : '') + '" id="cell' + n + '"><label for="odd' + n + '">' + n + '</label>' +
-        '<input id="odd' + n + '" data-n="' + n + '" inputmode="decimal" autocomplete="off"></div>';
+        '<input id="odd' + n + '" data-n="' + n + '" inputmode="decimal" autocomplete="off" placeholder="賠率"></div>';
     }
-    g.innerHTML = h;
-    var pr = $('#pctRow'); h = '';
-    ['S', 'B', 'E', 'O'].forEach(function (k) {
-      h += '<div class="field" id="pf' + k + '"><label for="pct' + k + '">' + k + ' %</label><input id="pct' + k + '" data-k="' + k + '" inputmode="decimal" autocomplete="off"></div>';
-    });
-    pr.innerHTML = h;
-    g.addEventListener('input', function (e) {
+    $('#grid28').innerHTML = h;
+    $('#grid28').addEventListener('input', function (e) {
       var n = +e.target.dataset.n; if (isNaN(n)) return;
-      state.odds[n] = C.toNum(e.target.value); refresh(false);
+      state.odds[n] = C.toNum(e.target.value); renderA();
     });
-    pr.addEventListener('input', function (e) {
-      var k = e.target.dataset.k; if (!k) return;
-      state.pct[k] = C.toNum(e.target.value); refresh(false);
-    });
-    $('#poolInput').addEventListener('input', function (e) {
-      state.pool = C.toNum(e.target.value); refresh(false);
-    });
+    $('#poolAssumed').addEventListener('change', function (e) { state.poolAssumed = e.target.checked; renderA(); });
   }
 
-  function fillConfirmInputs() {
+  function fillConfirm() {
+    PCT_KEYS.forEach(function (k) { $('#pct' + k).value = state.pct[k] === null ? '' : state.pct[k]; });
+    $('#poolInput').value = state.pool === null ? '' : state.pool;
+    $('#playersInput').value = state.players === null ? '' : state.players;
     for (var n = 0; n < 28; n++) $('#odd' + n).value = state.odds[n] === null ? '' : state.odds[n];
-    ['S', 'B', 'E', 'O'].forEach(function (k) { $('#pct' + k).value = state.pct[k] === null ? '' : state.pct[k]; });
-    $('#poolInput').value = state.pool === null ? '' : fmt(state.pool);
   }
 
-  function paintFlags() {
-    var f = C.validate(state);
-    var manual = state.source === '快輸';
-    var picks = lastAnalysis && lastAnalysis.a.status === 'bet' ? lastAnalysis.a.picks.map(function (p) { return p.n; }) : [];
-    for (var n = 0; n < 28; n++) {
-      var el = $('#cell' + n);
-      var bad = f.cells[n] !== 'ok' && !(manual && f.cells[n] === 'missing');
-      el.classList.toggle('flag', bad);
-      el.classList.toggle('hot', picks.indexOf(n) >= 0);
-    }
-    ['S', 'B', 'E', 'O'].forEach(function (k) { $('#pf' + k).classList.toggle('flag', f.pct[k] !== 'ok' && !manual); });
-    $('#poolField').classList.toggle('flag', f.pool !== 'ok' && !(manual && state.poolAssumed));
+  function paintConfirm() {
+    var b = C.strategyB(state.pct, settings);
+    PCT_KEYS.forEach(function (k, i) {
+      var r = b[i < 2 ? 0 : 1];
+      $('#pf' + k).classList.toggle('flag', state.pct[k] === null || r.status === 'bad');
+    });
+    $('#countdownOut').value = state.countdown === null ? '' : state.countdown + 's';
+    $('#pastChips').innerHTML = state.past.length ? state.past.map(function (p) { return '<span class="chip">' + p.code + ' ' + p.n + '</span>'; }).join('') : '<span class="small muted">沒有解析到</span>';
   }
 
   function refresh(fill) {
-    if (fill) fillConfirmInputs();
-    renderBoard();
-    paintFlags();
+    if (fill) fillConfirm();
+    renderBoard(); paintConfirm(); renderA();
     $('#srcTag').textContent = state.source ? '來源：' + state.source : '';
   }
 
-  function setFromText(text, source) {
-    var r = C.parseText(text);
+  /* ---------- 解析 → 自動記錄與補登 ---------- */
+  function applyParsed(r, source) {
+    var keepOdds = state.odds;
     state = C.emptyState();
-    state.pool = r.pool; state.pct = r.pct; state.odds = r.odds; state.source = source;
-    refresh(true);
-    showPage('analyze');
-    window.scrollTo(0, 0);
-    if (r.warnings.length) toast(r.warnings.join('；'));
+    state.pool = r.pool; state.players = r.players; state.countdown = r.countdown;
+    state.pct = r.pct; state.past = r.past; state.source = source; state.odds = keepOdds;
+    refresh(true); showPage('analyze'); window.scrollTo(0, 0);
+    var msgs = r.warnings.slice();
+    var filled = r.past.length ? C.autoSettle(records, r.past) : 0;
+    if (filled) msgs.unshift('自動補登 ' + filled + ' 局開獎號碼');
+    var complete = C.strategyB(state.pct, settings).every(function (x) { return x.status !== 'missing' && x.status !== 'bad'; });
+    if (complete) records = C.upsertEntry(records, C.makeEntry(state, C.strategyB(state.pct, settings)));
+    if (complete || filled) Store.set(KEY_HISTORY, records);
+    if (msgs.length) toast(msgs.join('；'));
+  }
+  function setFromText(text, source) { applyParsed(C.parseText(text), source); }
+
+  function recordManual() {
+    var b = C.strategyB(state.pct, settings);
+    if (!b.every(function (x) { return x.status !== 'missing' && x.status !== 'bad'; })) { toast('S/B/E/O 比例要完整才能記錄'); return; }
+    records = C.upsertEntry(records, C.makeEntry(state, b));
+    if (Store.set(KEY_HISTORY, records)) toast('已記錄');
   }
 
-  /* ---------- 歷史紀錄 ---------- */
-  function recordRound() {
-    if (!lastAnalysis || !lastAnalysis.go) return;
-    var e = C.makeEntry(state, lastAnalysis);
-    var key = JSON.stringify([e.picks, e.bSides]);
-    if (key === lastRecordedKey) { toast('這局已記錄過'); return; }
-    history.unshift(e);
-    if (Store.set(KEY_HISTORY, history)) { lastRecordedKey = key; toast('已記錄，開獎後到「歷史」填號碼'); }
-    renderHistory();
-  }
-
+  /* ---------- 歷史 ---------- */
   function renderHistory() {
-    var st = C.computeStats(history);
+    var st = C.computeStats(records);
     $('#stats').innerHTML =
-      '<div><b>' + fmt(st.invested) + '</b><span>累計投入（A）</span></div>' +
-      '<div><b>' + fmt(st.returned) + '</b><span>累計回收（A）</span></div>' +
-      '<div><b class="' + (st.pnl >= 0 ? 'pos' : 'neg') + '">' + (st.pnl >= 0 ? '+' : '') + fmt(st.pnl) + '</b><span>盈虧（ROI ' + pctStr(st.roi) + '）</span></div>' +
-      '<div><b>' + pctStr(st.hitRate) + '</b><span>A 命中率（' + st.hits + '/' + st.settled + '）</span></div>' +
-      '<div><b>' + pctStr(st.bHitRate) + '</b><span>B 命中率（' + st.bHits + '/' + st.bCalls + '，不計金額）</span></div>' +
-      '<div><b>' + st.unsettled + '</b><span>未填開獎號碼</span></div>';
-    if (!history.length) { $('#histList').innerHTML = '<div class="muted">0 筆紀錄</div>'; return; }
-    $('#histList').innerHTML = history.map(function (e) {
+      '<div><b>' + st.bCalls + '</b><span>B 建議次數</span></div>' +
+      '<div><b>' + pctStr(st.bHitRate) + '</b><span>B 命中率（' + st.bHits + '/' + st.bSettled + '）</span></div>' +
+      '<div><b class="' + (st.bPnl >= 0 ? 'pos' : 'neg') + '">' + signed(st.bPnl) + '</b><span>B 估算盈虧（ROI ' + pctStr(st.bRoi) + '）</span></div>' +
+      '<div><b>' + pctStr(st.tiltRate) + '</b><span>傾斜出現頻率（' + st.tiltRounds + '/' + st.rounds + ' 局）</span></div>' +
+      '<div><b>' + st.unsettled + '</b><span>有建議但未開獎</span></div>' +
+      '<div><b>' + st.settled + '</b><span>已有開獎號碼的局</span></div>';
+    $('#statsA').innerHTML = st.aSettled ? '<p class="small muted">舊版策略 A 紀錄：投入 ' + fmt(st.invested) + '、回收 ' + fmt(st.returned) + '、盈虧 ' + signed(st.pnl) + '、命中 ' + st.hits + '/' + st.aSettled + '</p>' : '';
+    if (!records.length) { $('#histList').innerHTML = '<div class="muted">0 筆紀錄</div>'; return; }
+    $('#histList').innerHTML = records.map(function (e) {
       var s = C.settle(e);
-      var a = e.picks.length ? 'A：' + e.picks.map(function (p) { return p.n + '號 ' + fmt(p.amount); }).join('、') + '（共 ' + fmt(e.total) + '）' : 'A：無';
-      var b = e.bSides.length ? '｜B：' + e.bSides.map(function (x) { return x.side; }).join(' ') : '';
-      var res = s ? '<span class="' + (s.pnl >= 0 ? 'pos' : 'neg') + '">' + (s.pnl >= 0 ? '+' : '') + fmt(s.pnl) + '</span>' : '<span class="muted">未結算</span>';
+      var pct = 'S' + fmt(e.pct.S) + '/B' + fmt(e.pct.B) + '、E' + fmt(e.pct.E) + '/O' + fmt(e.pct.O) + (e.tilted ? '（傾斜）' : '');
+      var b = e.bSides.length ? '押 ' + e.bSides.map(function (x) { return x.side + ' ' + fmt(x.amount); }).join('、') : '未建議';
+      var a = e.picks.length ? '｜A：' + e.picks.map(function (p) { return p.n + '號 ' + fmt(p.amount); }).join('、') : '';
+      var res = s && e.bSides.length ? '<span class="' + (s.bPnl >= 0 ? 'pos' : 'neg') + '">' + signed(s.bPnl) + '</span>' : (e.result === null ? '<span class="muted">未開獎</span>' : '');
       return '<div class="hist-item" data-id="' + esc(e.id) + '"><div class="top"><span>' + esc(e.ts) + '</span><span>獎池 ' + fmt(e.pool) + '</span></div>' +
-        '<div class="body">' + a + b + '</div>' +
-        '<div class="res">開獎 <input inputmode="numeric" maxlength="2" value="' + (e.result === null ? '' : e.result) + '" data-res> ' + res +
+        '<div class="body">' + pct + '<br>' + b + a + '</div>' +
+        '<div class="res">開獎 <input inputmode="numeric" maxlength="2" value="' + (e.result === null ? '' : e.result) + '" data-res>' +
+        (e.resultSrc === 'auto' ? '<span class="small muted">自動</span>' : '') + ' ' + res +
         ' <span style="flex:1"></span><button class="btn" type="button" data-del>刪除</button></div></div>';
     }).join('');
   }
@@ -840,25 +465,25 @@ var LuckyCore = (function () {
       var id = ev.target.closest('.hist-item').dataset.id;
       var raw = ev.target.value.trim();
       var v = raw === '' ? null : Number(raw);
-      if (v !== null && !(Number.isInteger(v) && v >= 0 && v <= 27)) { toast('開獎號碼要是 0~27 的整數'); ev.target.value = ''; v = null; }
-      history.forEach(function (e) { if (e.id === id) e.result = v; });
-      Store.set(KEY_HISTORY, history); renderHistory();
+      if (v !== null && !(Number.isInteger(v) && v >= 0 && v <= 27)) { toast('開獎號碼要是 0~27 的整數'); v = null; }
+      records.forEach(function (e) { if (e.id === id) { e.result = v; e.resultSrc = v === null ? null : 'manual'; } });
+      Store.set(KEY_HISTORY, records); renderHistory();
     });
     $('#histList').addEventListener('click', function (ev) {
       if (!ev.target.hasAttribute('data-del')) return;
       var id = ev.target.closest('.hist-item').dataset.id;
       if (!confirm('刪除這筆紀錄？')) return;
-      history = history.filter(function (e) { return e.id !== id; });
-      Store.set(KEY_HISTORY, history); renderHistory();
+      records = records.filter(function (e) { return e.id !== id; });
+      Store.set(KEY_HISTORY, records); renderHistory();
     });
     $('#btnClearHist').onclick = function () {
-      if (!history.length) { toast('沒有紀錄'); return; }
-      if (!confirm('清除全部 ' + history.length + ' 筆紀錄？建議先匯出 CSV。')) return;
-      history = []; Store.set(KEY_HISTORY, history); renderHistory();
+      if (!records.length) { toast('沒有紀錄'); return; }
+      if (!confirm('清除全部 ' + records.length + ' 筆紀錄？建議先匯出 CSV。')) return;
+      records = []; Store.set(KEY_HISTORY, records); renderHistory();
     };
     $('#btnExport').onclick = function () {
-      if (!history.length) { toast('0 筆紀錄，沒有可匯出的內容'); return; }
-      var blob = new Blob(['﻿' + C.toCsv(history)], { type: 'text/csv;charset=utf-8' });
+      if (!records.length) { toast('0 筆紀錄，沒有可匯出的內容'); return; }
+      var blob = new Blob(['﻿' + C.toCsv(records)], { type: 'text/csv;charset=utf-8' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'lucky-sum-history-' + C.formatTs(new Date()).slice(0, 10) + '.csv';
@@ -870,21 +495,24 @@ var LuckyCore = (function () {
   /* ---------- 設定 ---------- */
   function renderSettings() {
     var specs = C.SETTING_SPECS;
-    $('#settingsForm').innerHTML = Object.keys(specs).map(function (k) {
+    var modeOpts = Object.keys(C.ODDS_MODES).map(function (k) { return '<option value="' + k + '"' + (settings.oddsMode === k ? ' selected' : '') + '>' + C.ODDS_MODES[k] + '</option>'; }).join('');
+    var h = '<div class="setting"><label for="set_oddsMode">S/B/E/O 賠率模式<small>動態：回報 ≈ (1−抽成)/比例；固定：回報＝x 倍</small></label><select id="set_oddsMode">' + modeOpts + '</select></div>';
+    h += Object.keys(specs).map(function (k) {
       return '<div class="setting"><label for="set_' + k + '">' + specs[k].label + '<small>' + specs[k].hint + '（預設 ' + fmt(specs[k].def, 2) + '）</small></label>' +
         '<input id="set_' + k + '" inputmode="decimal" value="' + settings[k] + '"></div>';
     }).join('');
-    $('#verInfo').textContent = '版本 ' + APP_VERSION;
+    $('#settingsForm').innerHTML = h;
+    $('#verInfo').textContent = '版本 ' + C.VERSION;
   }
   function bindSettings() {
     $('#btnSaveSettings').onclick = function () {
-      var raw = {};
+      var raw = { oddsMode: $('#set_oddsMode').value };
       Object.keys(C.SETTING_SPECS).forEach(function (k) { raw[k] = $('#set_' + k).value; });
       var r = C.sanitizeSettingsDetailed(raw);
       settings = r.settings;
       Store.set(KEY_SETTINGS, settings);
       renderSettings(); refresh(false);
-      toast(r.fixed.length ? '部分欄位不合理，已改回預設：' + r.fixed.map(function (k) { return C.SETTING_SPECS[k].label; }).join('、') : '已儲存');
+      toast(r.fixed.length ? '部分欄位不合理，已改回預設：' + r.fixed.map(function (k) { return C.SETTING_SPECS[k] ? C.SETTING_SPECS[k].label : k; }).join('、') : '已儲存');
     };
     $('#btnResetSettings').onclick = function () {
       settings = C.defaultSettings(); Store.set(KEY_SETTINGS, settings); renderSettings(); refresh(false); toast('已恢復預設');
@@ -912,9 +540,23 @@ var LuckyCore = (function () {
     $('#btnPaste').onclick = function () { openSheet('#sheetPaste'); };
     $('#btnShot').onclick = function () { openSheet('#sheetShot'); };
     $('#btnQuick').onclick = function () {
-      for (var n = 10; n <= 17; n++) $('#q' + n).value = state.odds[n] === null ? '' : state.odds[n];
-      openSheet('#sheetQuick');
-      $('#q10').focus();
+      $('#qS').value = state.pct.S === null ? '' : state.pct.S;
+      $('#qE').value = state.pct.E === null ? '' : state.pct.E;
+      updateQuickPair(); openSheet('#sheetQuick'); $('#qS').focus();
+    };
+    function updateQuickPair() {
+      var s = C.toNum($('#qS').value), e = C.toNum($('#qE').value);
+      $('#qB').textContent = 'B ' + (s === null ? '—' : fmt(100 - s, 1) + '%');
+      $('#qO').textContent = 'O ' + (e === null ? '—' : fmt(100 - e, 1) + '%');
+    }
+    $('#qS').oninput = updateQuickPair; $('#qE').oninput = updateQuickPair;
+    $('#btnQuickGo').onclick = function () {
+      var s = C.toNum($('#qS').value), e = C.toNum($('#qE').value);
+      if (s === null && e === null) { toast('至少填一個比例'); return; }
+      if ((s !== null && (s < 0 || s > 100)) || (e !== null && (e < 0 || e > 100))) { toast('比例要在 0~100 之間'); return; }
+      state.pct = { S: s, B: s === null ? null : 100 - s, E: e, O: e === null ? null : 100 - e };
+      state.source = '比例快輸'; state.edited = true;
+      closeSheets(); refresh(true); showPage('analyze'); window.scrollTo(0, 0);
     };
     $('#btnReadClip').onclick = function () {
       if (!navigator.clipboard || !navigator.clipboard.readText) { toast('此瀏覽器不支援讀取剪貼簿，請長按貼上'); return; }
@@ -940,25 +582,9 @@ var LuckyCore = (function () {
         toast('剪貼簿裡沒有圖片');
       }, function () { toast('無法讀取剪貼簿'); });
     };
-    // 快輸九宮格：8 個號碼 + 計算
-    var h = '';
-    for (var n = 10; n <= 17; n++) h += '<div class="q"><label for="q' + n + '">' + n + '</label><input id="q' + n + '" inputmode="decimal" enterkeyhint="next" autocomplete="off"></div>';
-    h += '<button class="btn go" type="button" id="btnQuickGo">計算</button>';
-    $('#quickGrid').innerHTML = h;
-    $('#btnQuickGo').onclick = function () {
-      var keepPool = state.pool;
-      state = C.emptyState();
-      state.pool = keepPool;
-      state.poolAssumed = $('#quickPoolOk').checked;
-      state.source = '快輸';
-      var any = false;
-      for (var n = 10; n <= 17; n++) { var v = C.toNum($('#q' + n).value); state.odds[n] = v; if (v !== null) any = true; }
-      if (!any) { toast('至少填一個賠率'); return; }
-      closeSheets(); refresh(true); showPage('analyze'); window.scrollTo(0, 0);
-    };
     document.querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { showPage(b.dataset.page); }; });
-    $('#btnClearState').onclick = function () { state = C.emptyState(); lastRecordedKey = ''; refresh(true); };
-    // 直接在頁面貼上截圖（例如桌機 Ctrl+V）
+    $('#btnClearState').onclick = function () { state = C.emptyState(); refresh(true); };
+    $('#btnRecordManual').onclick = recordManual;
     document.addEventListener('paste', function (e) {
       if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
       var items = (e.clipboardData && e.clipboardData.items) || [];
@@ -985,7 +611,7 @@ var LuckyCore = (function () {
       ocrWorkerPromise = loadScript(TESS_URL).then(function () {
         return window.Tesseract.createWorker('eng', 1, { logger: function (m) { if (ocrProgress) ocrProgress(m); } });
       }).then(function (w) {
-        return w.setParameters({ tessedit_char_whitelist: '0123456789,.%SBEOsbeox:', preserve_interword_spaces: '1' }).then(function () { return w; });
+        return w.setParameters({ preserve_interword_spaces: '1' }).then(function () { return w; });
       });
       ocrWorkerPromise.catch(function () { ocrWorkerPromise = null; });
     }
@@ -1005,22 +631,18 @@ var LuckyCore = (function () {
     }).catch(function (e) {
       ocrProgress = null;
       refresh(false);
-      toast('辨識失敗：' + (e && e.message || e) + '，請改用貼文字或快輸');
+      toast('辨識失敗：' + (e && e.message || e) + '，請改用貼文字或比例快輸');
     });
   }
 
   /* ---------- 啟動 ---------- */
   function init() {
-    buildConfirm();
-    bindSheets();
-    bindHistory();
-    bindSettings();
-    renderSettings();
+    buildConfirm(); bindSheets(); bindHistory(); bindSettings(); renderSettings();
     if (loaded.fixed.length) toast('設定有不合理的值，已改回預設');
     var t = null;
     try { t = new URLSearchParams(location.search).get('t'); } catch (e) { t = null; }
     if (t && t.trim()) {
-      setFromText(t, 'iOS 捷徑');
+      setFromText(t, 'iOS 捷徑（網頁）');
       try { window.history.replaceState(null, '', location.pathname); } catch (e) { /* 忽略 */ }
     } else {
       refresh(true);

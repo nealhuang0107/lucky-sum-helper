@@ -13,3 +13,5 @@ jobs:
           node-version: 22
       - run: node tests/run-tests.mjs
       - run: node --check sw.js
+      - run: node scripts/build-scriptable.mjs --check
+      - run: node --check core.js && node --check scriptable/LuckyHint.js
