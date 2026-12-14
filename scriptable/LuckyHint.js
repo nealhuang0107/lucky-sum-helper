@@ -35,7 +35,7 @@ const LuckyCore = (function () {
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.2.0';
+  var VERSION = '2.3.0';
 
   // 三個 0~9 相加的組合數（總和 1000）；標準賠率 = 1000 / 組合數
   var COMBOS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 63, 69, 73, 75, 75, 73, 69, 63, 55, 45, 36, 28, 21, 15, 10, 6, 3, 1];
@@ -262,9 +262,10 @@ const LuckyCore = (function () {
   function parsePast(text, from) {
     var seg = text.slice(from);
     var out = [], spans = [];
-    findSpans(seg, /(^|[^A-Za-z])([SB])[ \t]*\n?[ \t]*([EO0])[ \t]*\n?[ \t]*(\d{1,2})(?![\d%.,kK])/g).forEach(function (sp) {
-      var first = sp.m[2];
-      var second = sp.m[3] === '0' ? 'O' : sp.m[3];
+    // 容錯：S 讀成 5/$、B 讀成 8（前面不能是數字或字母）、O 讀成 0/o；號碼與字母須一致才收，所以誤判很少
+    findSpans(seg, /(^|[^A-Za-z\d])([SB58$])[ \t]*\n?[ \t]*([EO0o])[ \t]*\n?[ \t]*(\d{1,2})(?![\d%.,kK])/g).forEach(function (sp) {
+      var first = { '5': 'S', '$': 'S', '8': 'B' }[sp.m[2]] || sp.m[2];
+      var second = /[0o]/.test(sp.m[3]) ? 'O' : sp.m[3];
       var n = parseInt(sp.m[4], 10);
       if (n > 27) return;
       var code = first + second;
@@ -679,6 +680,292 @@ const LuckyCore = (function () {
     return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
   }
 
+  /* ================= 每局記錄（Scriptable 手機端）＋ 冷門勝率檢驗 ================= */
+  // 背景：S/B/E/O 比例每局開局定一次、當作賠率（回報 ≈ 本金 / 比例）。
+  // 公平開獎時 S/B、E/O 各 50% → 反壓冷門 EV = 0.5/比例 − 1 > 0；
+  // 若平台讓開獎跟著顯示比例走 → EV ≈ 0 或負。要靠記錄分辨。
+
+  var PAIRS = [['S', 'B'], ['E', 'O']];
+
+  function pairValid(a, b) { return a !== null && b !== null && a > 0 && b > 0 && Math.abs(a + b - 100) <= 3; }
+  function pastEq(x, y) { return x && y && x.n === y.n && x.code === y.code; }
+
+  /** older 往期列在 newer 中位移 k 格是否對得上（容許 OCR 錯一格：重疊 ≥ 6 時最多 1 格不同） */
+  function shiftFits(older, newer, k) {
+    var m = Math.min(older.length, newer.length - k);
+    if (m < 4) return false;
+    var miss = 0;
+    for (var i = 0; i < m; i++) if (!pastEq(older[i], newer[k + i])) miss++;
+    return miss <= (m >= 6 ? 1 : 0);
+  }
+
+  /** 同一局？往期列不位移就對得上 */
+  function samePast(a, b) { return !!(a && b) && shiftFits(a, b, 0) && !shiftFits(a, b, 1); }
+
+  /**
+   * older 之後經過幾局才看到 newer：唯一對得上的位移 k（≥1）；
+   * 0（同一局）、對不上、或有多個位移都對得上（看不出來）→ null，寧可留空不亂猜。
+   */
+  function pastShift(older, newer) {
+    if (!older || !newer || older.length < 4 || newer.length < 5) return null;
+    if (shiftFits(older, newer, 0)) return null;
+    var hits = [];
+    for (var k = 1; k <= newer.length - 4; k++) if (shiftFits(older, newer, k)) hits.push(k);
+    return hits.length === 1 ? hits[0] : null;
+  }
+
+  function adviceOf(bRes) {
+    return (bRes || []).map(function (r) {
+      return { pair: r.pair, status: r.status, side: r.side, share: r.share, amount: r.amount || 0 };
+    });
+  }
+
+  function sanitizeLog(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(function (e) { return e && typeof e === 'object' && typeof e.ts === 'string' && Array.isArray(e.past); }).map(function (e) {
+      var pct = e.pct && typeof e.pct === 'object' ? e.pct : {};
+      var oc = e.outcome && isPast(e.outcome) ? { n: e.outcome.n, code: e.outcome.code } : null;
+      return {
+        id: String(e.id || e.ts), ts: e.ts, tsLast: typeof e.tsLast === 'string' ? e.tsLast : e.ts, seen: toNum(e.seen) || 1,
+        pct: { S: toNum(pct.S), B: toNum(pct.B), E: toNum(pct.E), O: toNum(pct.O) },
+        pctConflict: !!e.pctConflict,
+        past: e.past.filter(isPast).slice(0, 10),
+        advice: Array.isArray(e.advice) ? e.advice.filter(function (a) { return a && (a.pair === 'S/B' || a.pair === 'E/O'); }) : [],
+        outcome: oc, shift: oc ? toNum(e.shift) : null
+      };
+    });
+  }
+
+  /**
+   * 把一次解析加進記錄（log 由舊到新）。回傳 { log, status, settled, reason }：
+   * - status 'new'：新的一局；'dup'：同一局又觸發一次（往期列相同）→ 合併成一筆；'skip'：往期讀不到 4 筆，無法辨認是哪一局。
+   * - 同一局比例不同時：缺的補上；兩次都完整卻不同 → 保留第一次並標 pctConflict（統計時略過）。
+   * - settled：這張截圖的往期列補上了幾局的開獎（以往期位移比對，對不上就留空）。
+   */
+  function logRound(log, parsed, bRes, now) {
+    var list = sanitizeLog(log);
+    var past = (parsed.past || []).filter(isPast).slice(0, 10);
+    var res = { log: list, status: 'skip', settled: 0, reason: '' };
+    if (past.length < 4) { res.reason = '往期只讀到 ' + past.length + ' 筆，無法辨認是哪一局'; return res; }
+    var ts = formatTs(now || new Date());
+    var pct = { S: toNum(parsed.pct.S), B: toNum(parsed.pct.B), E: toNum(parsed.pct.E), O: toNum(parsed.pct.O) };
+    var adv = adviceOf(bRes);
+
+    // 先補登舊局的開獎（最近 50 筆還沒開獎的）
+    for (var i = Math.max(0, list.length - 50); i < list.length; i++) {
+      var e = list[i];
+      if (e.outcome) continue;
+      var k = pastShift(e.past, past);
+      if (k) { e.outcome = { n: past[k - 1].n, code: past[k - 1].code }; e.shift = k; res.settled++; }
+    }
+
+    // 同一局：和最近幾筆比
+    var dup = null;
+    for (i = list.length - 1; i >= Math.max(0, list.length - 5); i--) if (samePast(list[i].past, past)) { dup = list[i]; break; }
+    if (dup) {
+      dup.seen++; dup.tsLast = ts;
+      PAIRS.forEach(function (pr, gi) {
+        var oldOk = pairValid(dup.pct[pr[0]], dup.pct[pr[1]]), newOk = pairValid(pct[pr[0]], pct[pr[1]]);
+        if (!oldOk && newOk) {
+          dup.pct[pr[0]] = pct[pr[0]]; dup.pct[pr[1]] = pct[pr[1]];
+          var a = adv.filter(function (x) { return x.pair === pr.join('/'); })[0];
+          dup.advice = dup.advice.filter(function (x) { return x.pair !== pr.join('/'); });
+          if (a) dup.advice.splice(gi, 0, a);
+        } else if (oldOk && newOk && (dup.pct[pr[0]] !== pct[pr[0]] || dup.pct[pr[1]] !== pct[pr[1]])) dup.pctConflict = true;
+      });
+      res.status = 'dup';
+      return res;
+    }
+    list.push({
+      id: (now || new Date()).getTime().toString(36), ts: ts, tsLast: ts, seen: 1, pct: pct, pctConflict: false,
+      past: past, advice: adv, outcome: null, shift: null
+    });
+    res.status = 'new';
+    return res;
+  }
+
+  /** Wilson 95% 信賴區間 */
+  function wilson(k, n) {
+    if (!n) return null;
+    var z = 1.96, p = k / n, d = 1 + z * z / n;
+    var c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+    return [Math.max(0, c - h), Math.min(1, c + h)];
+  }
+
+  function newAcc() { return { n: 0, wins: 0, ratioSum: 0, ret: 0, fairExp: 0, llr: 0 }; }
+  function addSample(acc, ratio, win) {
+    acc.n++; if (win) acc.wins++;
+    acc.ratioSum += ratio;
+    acc.ret += win ? 1 / ratio - 1 : -1;
+    acc.fairExp += 0.5 / ratio - 1;
+    acc.llr += win ? Math.log(0.5 / ratio) : Math.log(0.5 / (1 - ratio));   // >0 偏向公平 50%、<0 偏向顯示比例
+  }
+  function finishAcc(acc) {
+    var n = acc.n;
+    return {
+      n: n, wins: acc.wins, rate: n ? acc.wins / n : null, ci: wilson(acc.wins, n),
+      avgRatio: n ? acc.ratioSum / n : null,
+      retPer100: n ? acc.ret / n * 100 : null,          // 實際記錄的模擬回報（每押 100 的淨盈虧）
+      fairPer100: n ? acc.fairExp / n * 100 : null,     // 若真是 50% 應有的期望
+      llr: acc.llr
+    };
+  }
+
+  var MIN_ROUNDS = 100;
+  var LLR_STRONG = Math.log(20);   // 似然比 20 倍
+
+  /**
+   * 冷門勝率檢驗。records：[{ pct, outcome:{n}|null, advice:[{pair,status,side}], pctConflict }]
+   * 回傳 { rounds, settled, used, pairs:{'S/B','E/O'}, pooled, tool, verdict:{code,text} }
+   * verdict.code：'insufficient' | 'fair'（符合 50%，優勢可能是真的）| 'ratio'（符合顯示比例，沒有優勢）| 'inconclusive'
+   */
+  function oddsStats(records) {
+    var recs = records || [];
+    var acc = { 'S/B': newAcc(), 'E/O': newAcc() }, pooled = newAcc(), tool = newAcc();
+    var toolPair = { 'S/B': newAcc(), 'E/O': newAcc() };
+    var settled = 0, used = 0, conflicts = 0;
+    recs.forEach(function (e) {
+      if (!e.outcome || !Number.isInteger(e.outcome.n)) return;
+      settled++;
+      if (e.pctConflict) { conflicts++; return; }
+      var n = e.outcome.n, any = false;
+      PAIRS.forEach(function (pr) {
+        var a = toNum(e.pct[pr[0]]), b = toNum(e.pct[pr[1]]);
+        if (!pairValid(a, b) || a === b) return;
+        var side = a < b ? pr[0] : pr[1], ratio = Math.min(a, b) / 100;
+        var win = sideHit(side, n);
+        var key = pr.join('/');
+        addSample(acc[key], ratio, win); addSample(pooled, ratio, win); any = true;
+        var adv = (e.advice || []).filter(function (x) { return x.pair === key; })[0];
+        if (adv && adv.status === 'bet') {
+          var s = adv.side || side;
+          var r = (s === side ? Math.min(a, b) : Math.max(a, b)) / 100;
+          addSample(tool, r, sideHit(s, n)); addSample(toolPair[key], r, sideHit(s, n));
+        }
+      });
+      if (any) used++;
+    });
+    var out = {
+      rounds: recs.length, settled: settled, used: used, conflicts: conflicts,
+      pairs: { 'S/B': finishAcc(acc['S/B']), 'E/O': finishAcc(acc['E/O']) },
+      pooled: finishAcc(pooled), tool: finishAcc(tool),
+      toolPairs: { 'S/B': finishAcc(toolPair['S/B']), 'E/O': finishAcc(toolPair['E/O']) }
+    };
+    out.verdict = verdictOf(out);
+    return out;
+  }
+
+  function verdictOf(st) {
+    var p = st.pooled;
+    if (st.used < MIN_ROUNDS) return { code: 'insufficient', text: '資料不足：已開獎 ' + st.used + ' 局，至少要 ' + MIN_ROUNDS + ' 局才開始判讀' };
+    var fairIn = p.ci[0] <= 0.5 && 0.5 <= p.ci[1];
+    var ratioIn = p.ci[0] <= p.avgRatio && p.avgRatio <= p.ci[1];
+    var fair = { code: 'fair', text: '符合公平 50%：冷門勝率沒有被壓低，反壓優勢看起來是真的' };
+    var ratio = { code: 'ratio', text: '符合顯示比例：冷門只贏到比例那麼多，反壓沒有優勢（扣抽成後為負）' };
+    if (fairIn && !ratioIn) return fair;
+    if (ratioIn && !fairIn) return ratio;
+    if (!fairIn && !ratioIn && p.rate < p.avgRatio) { ratio.text = '冷門贏得比顯示比例還少：反壓是負 EV'; return ratio; }
+    // 區間分不開時用逐局似然比（傾斜大的局資訊量大）
+    if (p.llr >= LLR_STRONG) { fair.text += '（依逐局似然比）'; return fair; }
+    if (p.llr <= -LLR_STRONG) { ratio.text += '（依逐局似然比）'; return ratio; }
+    return { code: 'inconclusive', text: '還分不出來：' + st.used + ' 局的結果同時符合 50% 與顯示比例，繼續記錄' };
+  }
+
+  function pct1(x) { return x === null || x === undefined ? '—' : (Math.round(x * 1000) / 10) + '%'; }
+  function per100(x) { return x === null || x === undefined ? '—' : (x >= 0 ? '+' : '') + (Math.round(x * 10) / 10); }
+
+  /** 給 Scriptable Alert / 網頁 <pre> 的多行文字 */
+  function oddsStatsText(st) {
+    var L = [];
+    L.push('結論：' + st.verdict.text);
+    L.push('記錄 ' + st.rounds + ' 局，已開獎 ' + st.settled + ' 局，納入統計 ' + st.used + ' 局' + (st.conflicts ? '（' + st.conflicts + ' 局比例前後不一，略過）' : ''));
+    function block(name, a) {
+      if (!a.n) { L.push(name + '：還沒有樣本'); return; }
+      L.push(name + '：冷門贏 ' + a.wins + '/' + a.n + ' = ' + pct1(a.rate) + '（95% 區間 ' + pct1(a.ci[0]) + '~' + pct1(a.ci[1]) + '）');
+      L.push('  對照：公平 50%｜顯示比例平均 ' + pct1(a.avgRatio));
+      L.push('  一律押冷門（回報 1/比例）：每 100 實際 ' + per100(a.retPer100) + '，若公平應為 ' + per100(a.fairPer100));
+    }
+    block('S/B', st.pairs['S/B']);
+    block('E/O', st.pairs['E/O']);
+    block('合計', st.pooled);
+    L.push('似然比 ln = ' + (Math.round(st.pooled.llr * 100) / 100) + '（≥ +3 偏向公平、≤ −3 偏向顯示比例）');
+    var t = st.tool;
+    L.push(t.n ? '照工具建議押（' + t.n + ' 次，命中 ' + pct1(t.rate) + '）：每 100 實際 ' + per100(t.retPer100) + '，若公平應為 ' + per100(t.fairPer100) : '照工具建議押：還沒有已開獎的建議');
+    return L.join('\n');
+  }
+
+  function adviceText(a) {
+    if (!a) return '';
+    if (a.status === 'bet') return '押 ' + a.side + ' ' + a.amount;
+    if (a.status === 'skip') return '跳過';
+    return '辨識不全';
+  }
+
+  function logToCsv(log) {
+    var rows = [['時間', '最後時間', '觸發次數', 'S%', 'B%', 'E%', 'O%', '比例前後不一', 'S/B建議', 'E/O建議', '開獎號碼', '開獎代碼', '往期位移', '當時往期']];
+    sanitizeLog(log).forEach(function (e) {
+      var adv = function (p) { return adviceText(e.advice.filter(function (a) { return a.pair === p; })[0]); };
+      rows.push([e.ts, e.tsLast, e.seen, e.pct.S, e.pct.B, e.pct.E, e.pct.O, e.pctConflict ? 'Y' : '', adv('S/B'), adv('E/O'),
+        e.outcome ? e.outcome.n : '', e.outcome ? e.outcome.code : '', e.shift || '',
+        e.past.map(function (x) { return x.code + x.n; }).join(' ')]);
+    });
+    return rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+  }
+
+  function parseCsvRows(text) {
+    var rows = [], row = [], cell = '', q = false, s = String(text || '').replace(/^﻿/, '');
+    for (var i = 0; i < s.length; i++) {
+      var c = s[i];
+      if (q) {
+        if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && s[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  /** 讀回 logToCsv 匯出的 CSV（網頁匯入用）→ oddsStats 吃的格式；欄名對不上回傳 null */
+  function parseLogCsv(text) {
+    var rows = parseCsvRows(text);
+    if (!rows.length) return null;
+    var h = rows[0], col = function (name) { return h.indexOf(name); };
+    var need = ['時間', 'S%', 'B%', 'E%', 'O%', 'S/B建議', 'E/O建議', '開獎號碼'];
+    if (need.some(function (k) { return col(k) < 0; })) return null;
+    function adv(pair, v) {
+      var m = /押\s*([SBEO])\s*(\d*)/.exec(v || '');
+      return m ? { pair: pair, status: 'bet', side: m[1], amount: +m[2] || 0 } : { pair: pair, status: v === '跳過' ? 'skip' : 'missing', side: null, amount: 0 };
+    }
+    return rows.slice(1).filter(function (r) { return r.length >= h.length && r[col('時間')]; }).map(function (r) {
+      var n = toNum(r[col('開獎號碼')]);
+      return {
+        ts: r[col('時間')],
+        pct: { S: toNum(r[col('S%')]), B: toNum(r[col('B%')]), E: toNum(r[col('E%')]), O: toNum(r[col('O%')]) },
+        pctConflict: col('比例前後不一') >= 0 && r[col('比例前後不一')] === 'Y',
+        advice: [adv('S/B', r[col('S/B建議')]), adv('E/O', r[col('E/O建議')])],
+        outcome: n !== null && Number.isInteger(n) && n >= 0 && n <= 27 ? { n: n, code: codeOf(n) } : null
+      };
+    });
+  }
+
+  /** 網頁歷史紀錄 → oddsStats 吃的格式 */
+  function historyToRecords(entries) {
+    return (entries || []).map(function (e) {
+      return {
+        ts: e.ts, pct: e.pct, pctConflict: false,
+        advice: PAIRS.map(function (pr) {
+          var b = (e.bSides || []).filter(function (x) { return x.pair === pr.join('/'); })[0];
+          return b ? { pair: b.pair, status: 'bet', side: b.side, amount: b.amount } : { pair: pr.join('/'), status: 'skip', side: null, amount: 0 };
+        }),
+        outcome: e.result === null || e.result === undefined ? null : { n: e.result, code: codeOf(e.result) }
+      };
+    });
+  }
+
   return {
     VERSION: VERSION, COMBOS: COMBOS, TOTAL: TOTAL, STD_ODDS: STD_ODDS, CORE_RANGE: CORE_RANGE, EXT_RANGE: EXT_RANGE,
     REMINDER: REMINDER, SETTING_SPECS: SETTING_SPECS, ODDS_MODES: ODDS_MODES,
@@ -687,7 +974,10 @@ const LuckyCore = (function () {
     emptyState: emptyState, allocate: allocate, strategyA: strategyA,
     normalizeText: normalizeText, parseText: parseText, codeOf: codeOf,
     sanitizeHistory: sanitizeHistory, makeEntry: makeEntry, upsertEntry: upsertEntry, autoSettle: autoSettle,
-    sideHit: sideHit, settle: settle, computeStats: computeStats, toCsv: toCsv, formatTs: formatTs
+    sideHit: sideHit, settle: settle, computeStats: computeStats, toCsv: toCsv, formatTs: formatTs,
+    samePast: samePast, pastShift: pastShift, sanitizeLog: sanitizeLog, logRound: logRound, wilson: wilson,
+    oddsStats: oddsStats, oddsStatsText: oddsStatsText, logToCsv: logToCsv, parseLogCsv: parseLogCsv, historyToRecords: historyToRecords,
+    MIN_ROUNDS: MIN_ROUNDS
   };
 });
 
@@ -697,6 +987,7 @@ const LuckyCore = (function () {
 
 const LAST_FILE = 'LuckyHint-last-ocr.txt';   // 每次執行都覆寫：最近一次的辨識原文＋解析結果
 const FAIL_FILE = 'LuckyHint-last-fail.txt';  // 只在「辨識不全」時覆寫：最近一次失敗的原文
+const LOG_FILE = 'LuckyHint-log.json';        // 每局一筆：比例、往期、工具建議、開獎（看統計用）
 const inShortcut = typeof config !== 'undefined' && config.runsInShortcut;
 
 /** Scriptable 文件夾：先試「iCloud 雲碟 › Scriptable」，不行再用「我的 iPhone › Scriptable」 */
@@ -713,6 +1004,42 @@ function saveText(name, body) {
   }
   return false;
 }
+
+/**
+ * 讀記錄檔（同步；iCloud 檔要先在 run() 裡 ensureDownloaded）。
+ * 回傳陣列；檔案存在卻讀不到或壞掉 → null（呼叫端不可覆寫，免得把整份記錄洗掉）。
+ */
+function loadLog() {
+  for (const fm of fileManagers()) {
+    let p;
+    try {
+      p = fm.joinPath(fm.documentsDirectory(), LOG_FILE);
+      if (!fm.fileExists(p)) continue;
+    } catch (e) { continue; }
+    try { return LuckyCore.sanitizeLog(JSON.parse(fm.readString(p))); } catch (e) { return null; }
+  }
+  return [];
+}
+async function ensureDownloaded(name) {
+  for (const fm of fileManagers()) {
+    try {
+      const p = fm.joinPath(fm.documentsDirectory(), name);
+      if (fm.fileExists(p) && fm.downloadFileFromiCloud) await fm.downloadFileFromiCloud(p);
+    } catch (e) { /* 本機檔或沒有檔 */ }
+  }
+}
+
+/** 記錄這一局；回傳通知尾巴（沒存成功就回空字串，不吵） */
+function recordRound(parsed, bRes) {
+  if (!fileManagers().length) return '';
+  const log = loadLog();
+  if (log === null) return '｜記錄檔讀不到，這局未記錄';
+  const r = LuckyCore.logRound(log, parsed, bRes, new Date());
+  if (r.status === 'skip') return '';
+  if (!saveText(LOG_FILE, JSON.stringify(r.log))) return '';
+  return '｜已記錄 ' + r.log.length + ' 局';
+}
+
 async function readText(name) {
   for (const fm of fileManagers()) {
     try {
@@ -733,9 +1060,10 @@ function inputText() {
   return null;
 }
 
-function analyze(text) {
+function analyze(text, opts) {
   const parsed = LuckyCore.parseText(text);
-  let hint = LuckyCore.hintText(LuckyCore.strategyB(parsed.pct, SETTINGS));
+  const bRes = LuckyCore.strategyB(parsed.pct, SETTINGS);
+  let hint = LuckyCore.hintText(bRes);
   const failed = hint.indexOf('辨識不全') >= 0;
   const stamp = typeof Date !== 'undefined' ? LuckyCore.formatTs(new Date()) : '';
   const report = '=== LuckyHint v' + LuckyCore.VERSION + ' ' + stamp + ' ===\n' +
@@ -750,19 +1078,76 @@ function analyze(text) {
     hint += saved ? '｜原文存於 Scriptable/' + FAIL_FILE : '｜原文未能存檔';
     hint += '｜v' + LuckyCore.VERSION;
   }
-  return parsed.countdown !== null ? hint + '｜倒數 ' + parsed.countdown + 's' : hint;
+  let tail = '';
+  if (!(opts && opts.noLog)) { try { tail = recordRound(parsed, bRes); } catch (e) { tail = ''; } }
+  return (parsed.countdown !== null ? hint + '｜倒數 ' + parsed.countdown + 's' : hint) + tail;
 }
 
-/** 在 Scriptable App 裡直接按 ▶：可看上次的辨識原文（拷貝／分享），或分析剪貼簿 */
+async function alertOk(title, message) {
+  const a = new Alert(); a.title = title; a.message = message || ''; a.addAction('OK'); await a.present();
+}
+
+async function showStats() {
+  await ensureDownloaded(LOG_FILE);
+  const log = loadLog();
+  if (log === null) { await alertOk('看統計', LOG_FILE + ' 讀不到（檔案損毀或 iCloud 還沒下載好）'); return; }
+  const text = LuckyCore.oddsStatsText(LuckyCore.oddsStats(log));
+  const a = new Alert();
+  a.title = '冷門勝率檢驗';
+  a.message = text;
+  a.addAction('拷貝文字');
+  a.addCancelAction('關閉');
+  if (await a.present() === 0) Pasteboard.copyString(text);
+}
+
+async function exportLog() {
+  await ensureDownloaded(LOG_FILE);
+  const log = loadLog();
+  if (!log || !log.length) { await alertOk('匯出記錄', log === null ? LOG_FILE + ' 讀不到' : '還沒有記錄'); return; }
+  const csv = '﻿' + LuckyCore.logToCsv(log);
+  const name = 'LuckyHint-log-' + LuckyCore.formatTs(new Date()).slice(0, 10) + '.csv';
+  const a = new Alert();
+  a.title = '匯出 ' + log.length + ' 局（CSV）';
+  a.addAction('存成檔案（檔案 App）');
+  a.addAction('分享…');
+  a.addAction('拷貝');
+  a.addCancelAction('取消');
+  const act = await a.present();
+  if (act === 0) await DocumentPicker.exportString(csv, name);
+  if (act === 1) await ShareSheet.present([csv]);
+  if (act === 2) Pasteboard.copyString(csv);
+}
+
+async function clearLog() {
+  await ensureDownloaded(LOG_FILE);
+  const log = loadLog();
+  const a = new Alert();
+  a.title = '清除記錄？';
+  a.message = '會刪掉全部 ' + (log ? log.length : '?') + ' 局記錄，無法復原。建議先「匯出記錄」。';
+  a.addDestructiveAction('清除');
+  a.addCancelAction('取消');
+  if (await a.present() !== 0) return;
+  await alertOk(saveText(LOG_FILE, '[]') ? '已清除' : '清除失敗');
+}
+
+/** 在 Scriptable App 裡直接按 ▶：看統計／匯出／清除記錄，看上次的辨識原文，或分析剪貼簿 */
 async function appMenu() {
   const menu = new Alert();
   menu.title = 'LuckyHint v' + LuckyCore.VERSION;
-  menu.message = '辨識不全時，原文會存在 Scriptable 文件夾的 ' + FAIL_FILE;
+  menu.message = '從捷徑執行時每局自動記錄到 ' + LOG_FILE + '；辨識不全時原文存在 ' + FAIL_FILE;
+  menu.addAction('看統計');
+  menu.addAction('匯出記錄');
+  menu.addAction('清除記錄');
   menu.addAction('看上次失敗的辨識原文');
   menu.addAction('看最近一次的辨識原文');
-  menu.addAction('分析剪貼簿的文字');
+  menu.addAction('分析剪貼簿的文字（不記錄）');
   menu.addCancelAction('關閉');
-  const pick = await menu.present();
+  let pick = await menu.present();
+  if (pick === 0) { await showStats(); return null; }
+  if (pick === 1) { await exportLog(); return null; }
+  if (pick === 2) { await clearLog(); return null; }
+  if (pick < 0) return null;
+  pick -= 3;
   if (pick === 0 || pick === 1) {
     const name = pick === 0 ? FAIL_FILE : LAST_FILE;
     const body = await readText(name);
@@ -776,7 +1161,7 @@ async function appMenu() {
     if (body && act === 1) await ShareSheet.present([body]);
     return null;
   }
-  if (pick === 2) return analyze(Pasteboard.pasteString() || '');
+  if (pick === 2) return analyze(Pasteboard.pasteString() || '', { noLog: true });
   return null;
 }
 
@@ -787,6 +1172,7 @@ async function run() {
     if (out) { const a = new Alert(); a.title = 'LuckyHint'; a.message = out; a.addAction('OK'); await a.present(); }
     return out || '';
   }
+  await ensureDownloaded(LOG_FILE);
   const out = analyze(text || '');
   if (typeof Script !== 'undefined') Script.setShortcutOutput(out);
   return out;

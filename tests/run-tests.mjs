@@ -295,5 +295,197 @@ test('歷史資料防呆：壞資料剔除、v1 舊紀錄可讀', () => {
   const st = C.computeStats(v1); eq(st.hits, 1); eq(st.bHits, 1);
 });
 
+console.log('往期列容錯');
+test('variant-past-misread：往期 B→8、S→5/$、O→0/o 仍讀得出，比例不受影響', () => {
+  const r = C.parseText(fixture('variant-past-misread.txt'));
+  eq(r.past, past('BE14 BE22 SO5 SO9 SO7 BO19 SO13 BE16 BE18 SO7'));
+  eq(r.pct, { S: 46, B: 54, E: 45, O: 55 });
+});
+test('號碼格的「5 0 6」「8 0 9」不會被當成往期（字母與號碼不一致）', () => {
+  eq(C.parseText('4\n0\n5\n0\n6\n0\n8\n0\n9').past, []);
+});
+
+console.log('每局記錄：同局去重、往期位移補登');
+const R1 = past('BE14 BE22 SO5 SO9 SO7 BO19 SO13 BE16 BE18 SO7');
+const shiftIn = (news, base) => past(news).concat(base).slice(0, 10);
+test('pastShift：下一局位移 1、漏記兩局位移 3、同一局 0 → null', () => {
+  eq(C.pastShift(R1, shiftIn('SE8', R1)), 1);
+  eq(C.pastShift(R1, shiftIn('SE8 BO17 SO3', R1)), 3);
+  eq(C.pastShift(R1, R1), null);
+  ok(C.samePast(R1, R1));
+  ok(!C.samePast(R1, shiftIn('SE8', R1)));
+});
+test('pastShift：OCR 錯一格（16→18）仍對得上；少讀一筆（錯位）或無關的往期 → 留空', () => {
+  const misread = shiftIn('SE8', R1); misread[8] = { n: 18, code: 'BE' };
+  eq(C.pastShift(R1, misread), 1);
+  const dropped = shiftIn('SE8', R1); dropped.splice(4, 1);     // 中間漏一筆 → 後半錯位
+  eq(C.pastShift(R1, dropped), null);
+  eq(C.pastShift(R1, past('SE0 SE2 SE4 SE6 SE8 SE10 SE12 BE14 BE16 BE18')), null);
+  eq(C.pastShift(R1.slice(0, 3), shiftIn('SE8', R1)), null, '太短不判斷');
+});
+test('pastShift：重複的往期（兩種位移都對得上）→ 看不出來就留空', () => {
+  const rep = past('BE14 BE14 BE14 BE14 BE14 BE14');
+  eq(C.pastShift(rep, past('BE14 BE14 BE14 BE14 BE14 BE14 BE14 BE14')), null);
+});
+const T0 = new Date(2026, 11, 14, 16, 0, 0);
+const at = (min) => new Date(T0.getTime() + min * 60000);
+function logOnce(log, pct, prev, min) {
+  return C.logRound(log, { pct, past: prev }, C.strategyB(pct, DEF), at(min || 0));
+}
+test('同一局觸發三次 → 一筆，觸發次數 3；缺的比例由後來的讀數補上', () => {
+  let r = logOnce([], { S: 35, B: 65, E: null, O: null }, R1, 0);
+  eq(r.status, 'new');
+  r = logOnce(r.log, { S: 35, B: 65, E: 45, O: 55 }, R1, 0.2);
+  eq(r.status, 'dup');
+  r = logOnce(r.log, { S: 35, B: 65, E: 45, O: 55 }, R1, 0.4);
+  eq(r.log.length, 1); eq(r.log[0].seen, 3);
+  eq(r.log[0].pct, { S: 35, B: 65, E: 45, O: 55 });
+  eq(r.log[0].advice.map(a => [a.pair, a.status, a.side]), [['S/B', 'bet', 'S'], ['E/O', 'skip', 'E']]);
+  eq(r.log[0].ts, '2026-12-14 16:00:00'); eq(r.log[0].tsLast, '2026-12-14 16:00:24');
+  ok(!r.log[0].pctConflict);
+});
+test('同一局兩次比例都完整卻不同 → 保留第一次並標記，統計略過', () => {
+  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1);
+  r = logOnce(r.log, { S: 38, B: 62, E: 45, O: 55 }, R1);
+  eq(r.log.length, 1); eq(r.log[0].pct.S, 35); ok(r.log[0].pctConflict);
+  r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, shiftIn('SE8', R1));
+  const st = C.oddsStats(r.log);
+  eq(st.settled, 1); eq(st.conflicts, 1); eq(st.used, 0);
+});
+test('往期讀不到 4 筆 → 不記錄', () => {
+  const r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, past('BE14 BE22 SO5'));
+  eq(r.status, 'skip'); eq(r.log.length, 0);
+});
+test('下一局的最新往期＝上一局開獎；漏記一局時用位移對回去，漏掉的那局不硬造', () => {
+  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1, 0);
+  const R2 = shiftIn('SE8', R1);
+  r = logOnce(r.log, { S: 60, B: 40, E: 50, O: 50 }, R2, 1);
+  eq(r.settled, 1); eq(r.log[0].outcome, { n: 8, code: 'SE' }); eq(r.log[0].shift, 1);
+  // 第 3 局沒觸發；第 4 局的往期多了兩筆
+  const R4 = shiftIn('BO17 SO3', R2);
+  r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, R4, 3);
+  eq(r.settled, 1); eq(r.log[1].outcome, { n: 3, code: 'SO' }); eq(r.log[1].shift, 2);
+  eq(r.log.length, 3); eq(r.log[2].outcome, null);
+  // 同一局再觸發不會改動已補登的結果
+  r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, R4, 3.2);
+  eq(r.log.length, 3); eq(r.log[0].outcome.n, 8); eq(r.log[1].outcome.n, 3);
+});
+test('往期讀歪（中間漏一筆）→ 開獎留空，不猜', () => {
+  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1, 0);
+  const bad = shiftIn('SE8', R1); bad.splice(3, 1);
+  r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, bad, 1);
+  eq(r.settled, 0); eq(r.log[0].outcome, null); eq(r.log.length, 2);
+});
+test('sanitizeLog：壞資料剔除', () => {
+  eq(C.sanitizeLog('x'), []);
+  eq(C.sanitizeLog([null, { ts: 1 }, { ts: 'a', past: [{ n: 5, code: 'BE' }], outcome: { n: 30 } }]).map(e => [e.past.length, e.outcome]), [[0, null]]);
+});
+
+console.log('冷門勝率統計');
+// 造 n 局：冷門比例 ratio%（S/B 與 E/O 都一樣），其中 winS 局 S 贏、winE 局 E 贏；工具建議押 S
+function synth(n, ratio, winsSB, winsEO, bet) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const sWin = i < winsSB, eWin = i < winsEO;
+    // 找一個同時滿足 S/B 與 E/O 結果的號碼
+    let num = 0; while (!((num <= 13) === sWin && (num % 2 === 0) === eWin)) num++;
+    out.push({ pct: { S: ratio, B: 100 - ratio, E: ratio, O: 100 - ratio }, outcome: { n: num, code: C.codeOf(num) },
+      advice: [{ pair: 'S/B', status: bet ? 'bet' : 'skip', side: 'S' }, { pair: 'E/O', status: 'skip', side: 'E' }] });
+  }
+  return out;
+}
+test('Wilson 95% 區間', () => {
+  const ci = C.wilson(5, 10); near(ci[0], 0.2366, 1e-4); near(ci[1], 0.7634, 1e-4);
+  eq(C.wilson(0, 0), null);
+});
+test('勝率、平均比例、押冷門每 100 回報、照建議押', () => {
+  const st = C.oddsStats(synth(10, 40, 5, 4, true));
+  const sb = st.pairs['S/B'], eo = st.pairs['E/O'];
+  eq([sb.n, sb.wins], [10, 5]); near(sb.rate, 0.5); near(sb.avgRatio, 0.4);
+  near(sb.retPer100, (5 * 1.5 - 5) / 10 * 100);          // +25
+  near(sb.fairPer100, (0.5 / 0.4 - 1) * 100);             // +25
+  eq([eo.n, eo.wins], [10, 4]); near(eo.retPer100, (4 * 1.5 - 6) / 10 * 100); // 0
+  eq(st.pooled.n, 20); eq(st.pooled.wins, 9);
+  eq(st.tool.n, 10); near(st.tool.retPer100, 25);
+  eq(st.verdict.code, 'insufficient');
+});
+test('50/50 的局沒有冷門 → 不算樣本；未開獎不算', () => {
+  const recs = [{ pct: { S: 50, B: 50, E: 50, O: 50 }, outcome: { n: 3 }, advice: [] }, { pct: { S: 40, B: 60, E: 50, O: 50 }, outcome: null, advice: [] }];
+  const st = C.oddsStats(recs);
+  eq([st.rounds, st.settled, st.used, st.pooled.n], [2, 1, 0, 0]);
+});
+test('結論：< 100 局資料不足；冷門贏 50% → 公平；贏得跟比例一樣 → 沒有優勢；分不開 → 繼續記錄', () => {
+  eq(C.oddsStats(synth(99, 30, 50, 50)).verdict.code, 'insufficient');
+  eq(C.oddsStats(synth(400, 30, 200, 200)).verdict.code, 'fair');
+  eq(C.oddsStats(synth(400, 30, 120, 120)).verdict.code, 'ratio');
+  eq(C.oddsStats(synth(100, 47, 48, 48)).verdict.code, 'inconclusive');
+  ok(/負 EV/.test(C.oddsStats(synth(400, 40, 100, 100)).verdict.text), '比比例還差');
+});
+test('區間分不開時，逐局似然比夠強也能下結論', () => {
+  // 300 局 S/B 45%、冷門贏 50%（區間含 45% 也含 50%？），似然比幫忙判斷
+  const st = C.oddsStats(synth(300, 45, 150, 150));
+  ok(['fair', 'inconclusive'].includes(st.verdict.code));
+  ok(st.pooled.llr > 0, '偏向公平');
+});
+test('統計文字含結論、樣本數、區間、回報', () => {
+  const t = C.oddsStatsText(C.oddsStats(synth(10, 40, 5, 4, true)));
+  ok(t.startsWith('結論：資料不足'), t);
+  ok(t.includes('S/B：冷門贏 5/10 = 50%（95% 區間 23.7%~76.3%）'), t);
+  ok(t.includes('一律押冷門（回報 1/比例）：每 100 實際 +25，若公平應為 +25'), t);
+  ok(t.includes('照工具建議押（10 次'), t);
+});
+test('記錄 CSV 匯出 → 匯入（網頁用）統計一致', () => {
+  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1, 0);
+  r = logOnce(r.log, { S: 60, B: 40, E: 34, O: 66 }, shiftIn('SE8', R1), 1);
+  r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, shiftIn('BO17 SE8', R1), 2);
+  const csv = C.logToCsv(r.log);
+  ok(csv.split('\r\n')[1].includes('押 S 300,跳過,8,SE,1'), csv);
+  const back = C.parseLogCsv('﻿' + csv);
+  eq(back.length, 3);
+  eq(JSON.stringify(C.oddsStats(back)), JSON.stringify(C.oddsStats(r.log)));
+  eq(C.parseLogCsv('a,b\n1,2'), null, '欄名不對');
+});
+test('網頁歷史紀錄也能套同一套統計', () => {
+  const e = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0); e.result = 3;
+  const st = C.oddsStats(C.historyToRecords([e]));
+  eq(st.pairs['S/B'].wins, 1); eq(st.tool.n, 1); eq(st.pairs['E/O'].n, 0);
+});
+
+console.log('Scriptable：記錄檔');
+function memFs() {
+  const files = {};
+  const fm = {
+    documentsDirectory: () => '/icloud', joinPath: (a, b) => a + '/' + b,
+    fileExists: (p) => p in files, readString: (p) => files[p], writeString: (p, s) => { files[p] = s; },
+  };
+  return { files, FileManager: { iCloud: () => fm, local: () => fm } };
+}
+function runHintFs(fs, param) {
+  const ctx = { args: { shortcutParameter: param }, module: { exports: {} }, FileManager: fs.FileManager };
+  vm.runInNewContext(hintScript, ctx);
+  return ctx.module.exports.output;
+}
+test('捷徑執行 → 寫 LuckyHint-log.json、通知尾巴「已記錄 N 局」；同局去重；下一局補登開獎', () => {
+  const fs = memFs();
+  const t1 = fixture('real-1-liveText.txt');
+  ok(runHintFs(fs, t1).endsWith('｜倒數 6s｜已記錄 1 局'));
+  ok(runHintFs(fs, t1).endsWith('｜已記錄 1 局'), '同一局');
+  const t2 = t1.replace(/往期\r?\n/, '往期\nSE\n8\n').replace('46%', '36%').replace('54%', '64%');
+  const out2 = runHintFs(fs, t2);
+  ok(out2.startsWith('✅ 押 S 300') && out2.endsWith('｜已記錄 2 局'), out2);
+  const log = JSON.parse(fs.files['/icloud/LuckyHint-log.json']);
+  eq(log.length, 2); eq(log[0].seen, 2); eq(log[0].outcome, { n: 8, code: 'SE' }); eq(log[1].advice[0].status, 'bet');
+});
+test('記錄檔壞掉 → 不覆寫，通知提醒', () => {
+  const fs = memFs(); fs.files['/icloud/LuckyHint-log.json'] = '{壞';
+  ok(runHintFs(fs, fixture('real-1-liveText.txt')).endsWith('｜記錄檔讀不到，這局未記錄'));
+  eq(fs.files['/icloud/LuckyHint-log.json'], '{壞');
+});
+test('往期讀不到 → 不記錄、通知不加尾巴', () => {
+  const fs = memFs();
+  ok(!runHintFs(fs, 'S B E O 47% 53% 46% 54%').includes('已記錄'));
+  ok(!('/icloud/LuckyHint-log.json' in fs.files));
+});
+
 console.log(`\n通過 ${pass}，失敗 ${fail}`);
 process.exit(fail ? 1 : 0);
