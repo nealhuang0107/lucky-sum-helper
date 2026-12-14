@@ -142,6 +142,39 @@ test('混進雜訊 % 時用 S+B=100、E+O=100 配對', () => {
 test('裸數字加總不是 100 就不硬配（號碼格的 0 不會被當比例）', () => {
   eq(C.parseText('S B E O\n0 1 2 3 4 5 6\n0 0 0 0').pct, { S: null, B: null, E: null, O: null });
 });
+console.log('Parser：iOS 辨識變形（以 real-4 為底，只改 S/B/E/O 面板那幾行）');
+const P4 = { S: 47, B: 53, E: 46, O: 54 };
+[
+  ['variant-misread.txt', '錯字：5З%（西里爾 З）、S4%（5→S）'],
+  ['variant-pct-as-9.txt', '% 被讀成 9 或 °：479、53°、549'],
+  ['variant-split.txt', '53 被拆成「5」「3」'],
+  ['variant-order-labeled.txt', '順序變成 E O S B（有標籤）'],
+  ['variant-interleaved-rows.txt', '兩列：S B / 47% 46% / E O / 53% 54%'],
+  ['variant-letters-misread.txt', '標籤 S→5、B→8、O→0'],
+  ['variant-separate-lines.txt', '數字與 % 分行、中間有空行'],
+  ['variant-banner-simplified.txt', '通知中心橫幅（簡體 倒数/封盘）＋錯字'],
+].forEach(([f, why]) => test(f + '：' + why, () => {
+  const r = C.parseText(fixture(f));
+  eq(r.pct, P4); eq(r.countdown, 35); eq(r.pool, 109565);
+  eq(r.past.length, 10);
+}));
+test('variant-b-missing：B 完全沒讀到，但 S 有標籤 → 用 100−S 補並警告', () => {
+  const r = C.parseText(fixture('variant-b-missing.txt'));
+  eq(r.pct, P4); ok(r.warnings.includes('B 由 100−S 推算'), r.warnings.join());
+});
+test('variant-53-dropped：沒標籤又少一個 → 只給 E/O，不猜 S/B 方向', () => {
+  const r = C.parseText(fixture('variant-53-dropped.txt'));
+  eq(r.pct, { S: null, B: null, E: 46, O: 54 });
+  eq(C.hintText(C.strategyB(r.pct, DEF)), '⚠️ 辨識不全：缺 S/B 比例（' + C.REMINDER + '）');
+});
+test('同一個數字不會同時給兩個字母', () => {
+  const r = C.parseText('S B E O\n50%\n50%');
+  const vals = Object.values(r.pct).filter(v => v !== null);
+  ok(vals.length <= 2, JSON.stringify(r.pct));
+});
+test('交錯順序（47 46 53 54）依配對而非位置', () => eq(C.parseText('47% 46% 53% 54%').pct, P4));
+test('優先剛好 100 的配對（47+54=101 不會搶走 47+53）', () => eq(C.parseText('S B E O 47% 46% 54% 53%').pct, P4));
+test('倒數有多個候選時取單獨一行的', () => eq(C.parseText('Lv.7 升級剩 9s 內\n35s\nS 47% B 53% E 46% O 54%').countdown, 35));
 test('往期字母與號碼分兩串也能對上', () => {
   const r = C.parseText('往期\nNew\nBE SO SE BO\n14 5 8 19');
   eq(r.past, past('BE14 SO5 SE8 BO19'));
@@ -175,6 +208,21 @@ function runHint(param) {
 test('LuckyHint.js 內嵌的 core 與 core.js 同步', () => {
   const core = readFileSync(join(here, '..', 'core.js'), 'utf8').replace(/\r\n/g, '\n');
   ok(hintScript.replace(/\r\n/g, '\n').includes(core), '請執行 node scripts/build-scriptable.mjs');
+});
+test('辨識不全 → 原文存進 Scriptable 文件夾、通知帶版本號（iCloud 失敗就改存本機）', () => {
+  const files = {};
+  const mk = (dir, fail) => ({
+    documentsDirectory: () => dir, joinPath: (a, b) => a + '/' + b,
+    writeString: (p, s) => { if (fail) throw new Error('no iCloud'); files[p] = s; },
+  });
+  const ctx = { args: { shortcutParameter: 'S B E O\n47%' }, module: { exports: {} },
+    FileManager: { iCloud: () => mk('/icloud', true), local: () => mk('/local', false) } };
+  vm.runInNewContext(hintScript, ctx);
+  const out = ctx.module.exports.output;
+  ok(out.includes('原文存於 Scriptable/LuckyHint-last-fail.txt') && out.includes('｜v' + C.VERSION), out);
+  ok(files['/local/LuckyHint-last-fail.txt'].includes('=== 辨識原文 ===\nS B E O\n47%'));
+  ok(files['/local/LuckyHint-last-ocr.txt'], '每次都存最近一次');
+  ok(!runHint(fixture('real-4-chat-overlay.txt')).includes('原文'), '成功時不加尾巴');
 });
 test('捷徑文字 → 一行提示（含倒數）', () => {
   eq(runHint(fixture('real-1-liveText.txt')), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）｜倒數 6s');

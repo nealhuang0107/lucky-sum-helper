@@ -11,7 +11,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.1.0';
+  var VERSION = '2.2.0';
 
   // 三個 0~9 相加的組合數（總和 1000）；標準賠率 = 1000 / 組合數
   var COMBOS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 63, 69, 73, 75, 75, 73, 69, 63, 55, 45, 36, 28, 21, 15, 10, 6, 3, 1];
@@ -263,50 +263,180 @@
     return { past: [], spans: [] };
   }
 
+  /* ---------- S/B/E/O 比例：用 S+B=100、E+O=100 配對，而不是靠出現順序 ---------- */
+
   function sums100(a, b) { return a > 0 && b > 0 && a < 100 && b < 100 && Math.abs(a + b - 100) <= 1; }
 
-  /** 依序找兩組相鄰且加總 ≈100 的數字（先 S/B 再 E/O）；找不到回 null */
-  function pairUp(vals) {
-    for (var i = 0; i + 3 < vals.length; i++) {
-      if (!sums100(vals[i], vals[i + 1])) continue;
-      for (var j = i + 2; j + 1 < vals.length; j++) {
-        if (sums100(vals[j], vals[j + 1])) return [vals[i], vals[i + 1], vals[j], vals[j + 1]];
-      }
+  var GROUP = { S: 0, B: 0, E: 1, O: 1 };
+  var LABEL_RE = /^[SBEO]$/;          // 單獨一個字母才當標籤
+  var CLUSTER_RE = /^[SBEO508$]$/;     // 標籤列裡可能被讀成數字的字母（S→5、B→8、O→0）
+  // 小徽章上常見的錯字：З(西里爾)→3、S/$→5、O/o→0、B→8、l/I/|→1
+  var MISREAD = { 'З': '3', 'з': '3', 'S': '5', 's': '5', '$': '5', 'O': '0', 'o': '0', 'B': '8', 'l': '1', 'I': '1', '|': '1' };
+
+  /** 單一 token → 候選比例 { val, conf, label }；conf 3＝有 %、2＝乾淨裸數字/°、1＝錯字修正 */
+  function readPctToken(tok, nextTok) {
+    var m, pctNext = /^[%％]$/.test(nextTok || '');
+    // 「S47%」＝標籤黏數字；「S4%」較像 54% 的 5 被讀成 S，交給下面的錯字修正
+    if ((m = /^([SBEO])[:：]?(\d{2})[%％]$/.exec(tok))) return { val: +m[2], conf: 3, label: m[1] };
+    if ((m = /^(\d{1,2}(?:\.\d+)?)[%％]$/.exec(tok))) return { val: parseFloat(m[1]), conf: 3 };
+    if ((m = /^(\d{1,2})$/.exec(tok))) return { val: +m[1], conf: pctNext ? 3 : 2 };
+    if ((m = /^(\d{2})[°º]$/.exec(tok))) return { val: +m[1], conf: 2 };
+    if ((m = /^(\d{2})9$/.exec(tok))) return { val: +m[1], conf: 1 };           // 「53%」的 % 被讀成 9
+    if ((m = /^([\dЗзSs$OoBlI|]{2})([%％°º]?)$/.exec(tok)) && /\d/.test(m[1])) {
+      var fixed = m[1].replace(/[ЗзSs$OoBlI|]/g, function (c) { return MISREAD[c]; });
+      return { val: +fixed, conf: m[2] ? 2 : 1 };
     }
     return null;
   }
 
   /**
-   * 彩色小徽章上的「47%」常被辨識成「47」（% 不見）：找到 S B E O 標籤，
-   * 取其後的裸數字，用 S+B=100、E+O=100 配對（號碼格的 0 不會誤中）。
+   * 回傳 { pct, warnings, spans }。
+   * 1. 收集候選：任何「數字%」都算；裸數字、錯字、拆成兩個 token 的數字只在 S/B/E/O 面板附近才算
+   *    （面板＝標籤列或第一個 % 開始，到號碼格 0 1 2 3… 之前），避免吃到號碼格與金幣數字。
+   * 2. 找兩組互不重疊、各自加總 ≈100 的配對，分數＝信心 − 間距 − 非剛好 100 的扣分。
+   * 3. 哪組是 S/B：先看標籤，否則較早出現的那組；組內方向同樣先看標籤，否則先出現的是 S / E。
+   * 4. 只配到一組時，另一組只有在「單一數字且有標籤」時才用 100 − x 補，否則留空（不亂猜方向）。
    */
-  function panelNumbers(text, excluded) {
-    var toks = findSpans(text, /[^\s]+/g).filter(function (s) { return !overlaps(excluded, s.start, s.end); }).map(function (s) { return s.m[0]; });
-    for (var i = 0; i < toks.length; i++) {
-      var labelAt = [];
-      if (/^SBE[O0]$/.test(toks[i])) labelAt = [i];
-      else if (toks[i] === 'S') {
-        var want = [/^B$/, /^E$/, /^[O0]$/], k = 0;
-        labelAt = [i];
-        for (var j = i + 1; j < toks.length && j <= i + 12 && k < 3; j++) {
-          if (want[k].test(toks[j])) { labelAt.push(j); k++; }
-        }
-        if (k < 3) continue;
-      } else continue;
-      var vals = [];
-      for (var t = i + 1; t < toks.length && t <= labelAt[labelAt.length - 1] + 12; t++) {
-        if (labelAt.indexOf(t) >= 0) continue;
-        var m = /^(\d{1,2}(?:\.\d+)?)%?$/.exec(toks[t]);
-        if (m) vals.push(parseFloat(m[1]));
-      }
-      var got = pairUp(vals);
-      if (got) return got;
+  function findPct(text, excluded) {
+    var out = { pct: { S: null, B: null, E: null, O: null }, warnings: [], spans: [] };
+    var toks = findSpans(text, /[^\s]+/g).filter(function (s) { return !overlaps(excluded, s.start, s.end); })
+      .map(function (s) { return { t: s.m[0], start: s.start, end: s.end }; });
+    var n = toks.length;
+    function tk(i) { return i >= 0 && i < n ? toks[i].t : ''; }
+
+    // 標籤列：S B E O（允許中間夾別的 token，也允許整串黏成 SBEO）
+    var clusterIdx = {}, clusterStart = -1;
+    for (var i = 0; i < n && clusterStart < 0; i++) {
+      if (/^SBE[O0]$/.test(tk(i))) { clusterIdx[i] = 1; clusterStart = i; break; }
+      if (!/^[S5$]$/.test(tk(i))) continue;
+      var want = [/^[B8]$/, /^E$/, /^[O0]$/], k = 0, got = [i];
+      for (var j = i + 1; j < n && j <= i + 12 && k < 3; j++) if (want[k].test(tk(j))) { got.push(j); k++; }
+      if (k === 3) { got.forEach(function (g) { clusterIdx[g] = 1; }); clusterStart = i; }
     }
-    return null;
+
+    // 候選
+    var cands = [];
+    var strictFirst = -1;
+    for (i = 0; i < n; i++) {
+      if (clusterIdx[i]) continue;
+      var c = readPctToken(tk(i), tk(i + 1));
+      if (!c || !(c.val > 0 && c.val < 100)) continue;
+      c.i0 = i; c.i1 = c.conf === 3 && /^[%％]$/.test(tk(i + 1)) ? i + 1 : i;
+      if (!c.label && LABEL_RE.test(tk(i - 1)) && !clusterIdx[i - 1] && !CLUSTER_RE.test(tk(i - 2))) c.label = tk(i - 1);
+      cands.push(c);
+      if (c.conf === 3 && strictFirst < 0) strictFirst = i;
+    }
+    var anchor = clusterStart >= 0 ? (strictFirst >= 0 ? Math.min(clusterStart, strictFirst) : clusterStart) : strictFirst;
+    if (anchor < 0) { out.warnings.push('找不到 S/B/E/O 比例'); return out; }
+    var lastLabel = Math.max.apply(null, [anchor].concat(Object.keys(clusterIdx).map(Number)));
+    var winEnd = anchor + 24;
+    for (i = lastLabel + 1; i < n && i < winEnd; i++) {            // 號碼格 0 1 2 3… 開始就停
+      if (/^[0O]$/.test(tk(i))) {
+        var seq = toks.slice(i, i + 8).map(function (x) { return x.t; });
+        var p1 = seq.indexOf('1'), p2 = seq.indexOf('2'), p3 = seq.indexOf('3');
+        if (p1 > 0 && p2 > p1 && p3 > p2) { winEnd = i; break; }
+      }
+    }
+    function inWin(c) { return c.i0 >= anchor && c.i1 < winEnd; }
+    cands = cands.filter(function (c) { return c.conf === 3 || inWin(c); });
+    // 「5」「3」被拆成兩個 token
+    for (i = anchor; i + 1 < winEnd && i + 1 < n; i++) {
+      if (clusterIdx[i] || clusterIdx[i + 1]) continue;
+      if (/^\d$/.test(tk(i)) && /^\d[%％]?$/.test(tk(i + 1))) {
+        var v = +(tk(i) + tk(i + 1).charAt(0));
+        if (v >= 10) cands.push({ val: v, conf: /[%％]/.test(tk(i + 1)) ? 2 : 0.5, i0: i, i1: i + 1 });
+      }
+    }
+
+    function disjoint(a, b) { return a.i1 < b.i0 || b.i1 < a.i0; }
+    function pairScore(a, b) { return a.conf + b.conf - (a.val + b.val === 100 ? 0 : 1); }
+    var pairs = [];
+    for (i = 0; i < cands.length; i++) for (j = i + 1; j < cands.length; j++) {
+      var a = cands[i], b = cands[j];
+      if (!disjoint(a, b) || !sums100(a.val, b.val)) continue;
+      if (a.label && b.label && GROUP[a.label] !== GROUP[b.label]) continue;
+      if (a.label && b.label && a.label === b.label) continue;
+      pairs.push(a.i0 < b.i0 ? [a, b] : [b, a]);
+    }
+    function groupOf(p) {
+      var g = p.map(function (c) { return c.label ? GROUP[c.label] : null; }).filter(function (x) { return x !== null; });
+      return g.length ? g[0] : null;
+    }
+    function lo(p) { return Math.min(p[0].i0, p[1].i0); }
+    function hi(p) { return Math.max(p[0].i1, p[1].i1); }
+    var best = null;
+    pairs.forEach(function (p) {
+      pairs.forEach(function (q) {
+        if (p === q || lo(p) > lo(q)) return;
+        if (!(disjoint(p[0], q[0]) && disjoint(p[0], q[1]) && disjoint(p[1], q[0]) && disjoint(p[1], q[1]))) return;
+        var gp = groupOf(p), gq = groupOf(q);
+        if (gp !== null && gq !== null && gp === gq) return;
+        var spread = Math.max(hi(p), hi(q)) - lo(p);
+        var score = pairScore(p[0], p[1]) + pairScore(q[0], q[1]) - spread * 0.05;
+        if (!best || score > best.score) best = { score: score, p: p, q: q };
+      });
+    });
+
+    function assign(p, group) {
+      var keys = group === 0 ? ['S', 'B'] : ['E', 'O'];
+      var first = p[0], second = p[1];
+      var lab = p[0].label || p[1].label;
+      if (lab) {
+        var holder = p[0].label ? p[0] : p[1], other = holder === p[0] ? p[1] : p[0];
+        first = lab === keys[0] ? holder : other; second = first === holder ? other : holder;
+        if (holder.label !== keys[0] && holder.label !== keys[1]) { first = p[0]; second = p[1]; }
+      }
+      out.pct[keys[0]] = first.val; out.pct[keys[1]] = second.val;
+      p.forEach(function (c) { out.spans.push({ start: toks[c.i0].start, end: toks[c.i1].end }); });
+    }
+
+    if (best) {
+      var gp = groupOf(best.p), gq = groupOf(best.q);
+      var pGroup = gp !== null ? gp : gq !== null ? 1 - gq : 0;     // 沒標籤：先出現的那組是 S/B
+      assign(best.p, pGroup); assign(best.q, 1 - pGroup);
+      return out;
+    }
+
+    // 只配到一組：另一組只在有標籤時用 100 − x 補
+    var single = null;
+    pairs.forEach(function (p) { if (!single || pairScore(p[0], p[1]) > pairScore(single[0], single[1])) single = p; });
+    if (single) {
+      var g = groupOf(single);
+      var lone = cands.filter(function (c) {
+        return c.label && disjoint(c, single[0]) && disjoint(c, single[1]) && (g === null || GROUP[c.label] !== g);
+      }).sort(function (x, y) { return y.conf - x.conf; })[0];
+      if (g === null && lone) g = 1 - GROUP[lone.label];
+      if (g === null) {
+        // 沒標籤：面板裡在這組「之前」還有別的數字 → 這組是後面的 E/O；在「之後」才有 → 這組是 S/B
+        var others = cands.filter(function (c) { return inWin(c) && c.conf >= 2 && disjoint(c, single[0]) && disjoint(c, single[1]); });
+        var before = others.some(function (c) { return c.i1 < lo(single); });
+        var after = others.some(function (c) { return c.i0 > hi(single); });
+        if (before !== after) g = before ? 1 : 0;
+      }
+      if (g !== null) {
+        assign(single, g);
+        if (lone) {
+          var pairKeys = GROUP[lone.label] === 0 ? ['S', 'B'] : ['E', 'O'];
+          var otherKey = pairKeys[0] === lone.label ? pairKeys[1] : pairKeys[0];
+          out.pct[lone.label] = lone.val; out.pct[otherKey] = 100 - lone.val;
+          out.warnings.push(otherKey + ' 由 100−' + lone.label + ' 推算');
+        } else out.warnings.push('只配到一組比例');
+        return out;
+      }
+    }
+    // 沒有任何可配對的組合：有標籤的 % 照標籤放，其餘留空（不再依出現順序硬塞）
+    cands.forEach(function (c) { if (c.label && c.conf >= 2 && out.pct[c.label] === null) out.pct[c.label] = c.val; });
+    var strict = cands.filter(function (c) { return c.conf === 3; });
+    if (strict.length < 4) out.warnings.push('百分比只找到 ' + strict.length + ' 個');
+    if (!cands.some(function (c) { return c.label; }) && strict.length) {
+      // 舊行為的備援：完全沒標籤時依序放（會被 strategyB 標成比例異常，提示使用者）
+      strict.slice(0, 4).forEach(function (c, k) { out.pct[['S', 'B', 'E', 'O'][k]] = c.val; });
+    }
+    return out;
   }
 
-  // LuckyHint 自己的通知橫幅若還停在畫面上，會被一起截圖辨識（「比例 46%」「估 EV +9%」「倒數 6s」）→ 整行丟掉
-  var OWN_HINT_LINE = /LuckyHint|[⚠✅⛔]|押\s*[SBEO]\s*\d|辨識不全|比例封盤|封盤前|為估算|估\s*EV|倒數\s*\d|未傾斜|≠\s*100|[｜|]\s*比例\s*\d/;
+  // LuckyHint 自己的通知（含「捷徑」通知中心標題）若還停在畫面上，會被一起截圖辨識 → 整行丟掉。簡體字也擋。
+  var OWN_HINT_LINE = /LuckyHint|[⚠✅⛔]|押\s*[SBEO]\s*\d|辨[識识]不全|封[盤盘]|估\s*算|估\s*EV|\bEV\b|倒[數数]\s*\d|傾斜|倾斜|≠|比例|原文已複製|分[鐘钟]前|^\s*捷[徑径]\s*$/;
   function stripOwnHints(text) {
     return text.split('\n').filter(function (l) { return !OWN_HINT_LINE.test(l); }).join('\n');
   }
@@ -320,31 +450,19 @@
     findSpans(text, /\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}|\d{1,2}:\d{2}(?::\d{2})?|No\.?\s*\d+\+?|\d+(?:\.\d+)?\s*[kK萬wW](?![a-zA-Z])/g).forEach(function (s) { excluded.push(s); });
 
     // 倒數：06s / 6 秒
-    var cd = findSpans(text, /(?:^|[^\dA-Za-z.])(\d{1,2}) ?(?:s|秒)(?![A-Za-z])/g).filter(function (s) { return !overlaps(excluded, s.start + s.m[0].indexOf(s.m[1]), s.end); })[0];
+    // 多個候選時優先取「自己一行」的（遊戲倒數單獨一行；混在句子裡的多半是別的文字）
+    var cds = findSpans(text, /(?:^|[^\dA-Za-z.])(\d{1,2}) ?(?:s|秒)(?![A-Za-z])/g).filter(function (s) { return !overlaps(excluded, s.start + s.m[0].indexOf(s.m[1]), s.end); });
+    var cd = cds.filter(function (s) {
+      var ls = text.lastIndexOf('\n', s.start + s.m[0].indexOf(s.m[1]) - 1) + 1, le = text.indexOf('\n', s.end);
+      return /^\s*\d{1,2} ?(?:s|秒)\s*$/.test(text.slice(ls, le < 0 ? text.length : le));
+    })[0] || cds[0];
     if (cd) { r.countdown = parseInt(cd.m[1], 10); excluded.push({ start: cd.start, end: cd.end }); }
 
-    // 百分比：有標籤（S 46%）依標籤，否則依出現順序 S B E O
-    var preExcluded = excluded.slice(); // 徽章比例可能一半有 %、一半沒有，裸數字配對時要看得到 % 那幾個
-    var pcts = findSpans(text, /(\d{1,3}(?:\.\d+)?)\s*%/g).filter(function (s) { return !overlaps(excluded, s.start, s.end); });
-    var labeled = {};
-    pcts.forEach(function (s) {
-      var before = text.slice(Math.max(0, s.start - 6), s.start);
-      var lm = before.match(/(?:^|[^A-Za-z])([SBEO])[^A-Za-z0-9%]*$/);
-      if (lm && labeled[lm[1]] === undefined) labeled[lm[1]] = parseFloat(s.m[1]);
-      excluded.push(s);
-    });
-    var keys = ['S', 'B', 'E', 'O'];
-    var paired = pairUp(pcts.map(function (s) { return parseFloat(s.m[1]); }));
-    var bare = paired ? null : panelNumbers(text, preExcluded);
-    if (keys.every(function (k) { return labeled[k] !== undefined; })) {
-      keys.forEach(function (k) { r.pct[k] = labeled[k]; });
-    } else if (paired || bare) {
-      // 依「S+B=100、E+O=100」配對：跳過混進來的雜訊 %，或徽章上 % 沒被辨識出來的裸數字
-      (paired || bare).forEach(function (v, i) { r.pct[keys[i]] = v; });
-    } else {
-      pcts.slice(0, 4).forEach(function (s, i) { r.pct[keys[i]] = parseFloat(s.m[1]); });
-      if (pcts.length < 4) r.warnings.push('百分比只找到 ' + pcts.length + ' 個');
-    }
+    // 百分比：S/B/E/O 徽章（見 findPct）
+    var pf = findPct(text, excluded);
+    r.pct = pf.pct;
+    pf.warnings.forEach(function (w) { r.warnings.push(w); });
+    pf.spans.forEach(function (sp) { excluded.push(sp); });
 
     // 往期（「往期」關鍵字之後優先；沒有關鍵字就全文找）
     var kwPast = text.search(/往\s*期/);
