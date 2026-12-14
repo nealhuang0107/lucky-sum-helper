@@ -11,7 +11,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '2.3.0';
+  var VERSION = '2.3.1';
 
   // 三個 0~9 相加的組合數（總和 1000）；標準賠率 = 1000 / 組合數
   var COMBOS = [1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 63, 69, 73, 75, 75, 73, 69, 63, 55, 45, 36, 28, 21, 15, 10, 6, 3, 1];
@@ -19,13 +19,13 @@
   var STD_ODDS = COMBOS.map(function (c) { return TOTAL / c; });
   var CORE_RANGE = [10, 17];
   var EXT_RANGE = [8, 19];
-  var REMINDER = '比例封盤前會變動，EV 為估算';
+  var REMINDER = 'EV 假設開獎 50%，尚未驗證';
 
   var SETTING_SPECS = {
     budget:      { def: 300,    min: 1,    max: 1e9,  label: '單局預算', hint: '策略 B 建議金額總額（兩組都推薦時平分）' },
     unit:        { def: 10,     min: 1,    max: 1e7,  label: '下注單位', hint: '金額取此倍數' },
-    skewLow:     { def: 38,     min: 1,    max: 49,   label: '傾斜門檻（冷門 ≤ %）', hint: '策略 B' },
-    skewHigh:    { def: 62,     min: 51,   max: 99,   label: '傾斜門檻（熱門 ≥ %）', hint: '策略 B' },
+    skewLow:     { def: 46,     min: 1,    max: 49,   label: '傾斜門檻（冷門 ≤ %）', hint: '策略 B' },
+    skewHigh:    { def: 54,     min: 51,   max: 99,   label: '傾斜門檻（熱門 ≥ %）', hint: '策略 B' },
     feePct:      { def: 0,      min: 0,    max: 50,   label: '平台抽成 %', hint: '動態賠率模式的 EV 會扣掉' },
     fixedOdds:   { def: 1.95,   min: 1,    max: 100,  label: '固定倍數 x', hint: '賠率模式＝固定時使用；EV = 0.5x − 1' },
     premiumMult: { def: 2.5,    min: 1,    max: 20,   label: '策略 A 溢價倍數', hint: '手動區用：賠率(扣抽成) ÷ 標準賠率' },
@@ -95,7 +95,7 @@
       r.tilted = low <= s.skewLow && high >= s.skewHigh;
       r.odds = sideOdds(low, s);
       r.evPct = 0.5 * r.odds - 1;
-      if (!r.tilted) { r.status = 'skip'; r.reason = low >= 40 ? '無套利空間' : '接近但未達門檻'; return r; }
+      if (!r.tilted) { r.status = 'skip'; r.reason = low >= s.skewLow + 2 ? '無套利空間' : '接近但未達門檻'; return r; }
       if (!(r.evPct > 0)) { r.status = 'skip'; r.reason = '傾斜但 EV ≤ 0'; return r; }
       r.status = 'bet'; r.reason = '反壓冷門 ' + r.side;
       return r;
@@ -437,7 +437,7 @@
   }
 
   // LuckyHint 自己的通知（含「捷徑」通知中心標題）若還停在畫面上，會被一起截圖辨識 → 整行丟掉。簡體字也擋。
-  var OWN_HINT_LINE = /LuckyHint|[⚠✅⛔]|押\s*[SBEO]\s*\d|辨[識识]不全|封[盤盘]|估\s*算|估\s*EV|\bEV\b|倒[數数]\s*\d|傾斜|倾斜|≠|比例|原文已複製|分[鐘钟]前|^\s*捷[徑径]\s*$/;
+  var OWN_HINT_LINE = /LuckyHint|[⚠✅⛔]|押\s*[SBEO]\s*\d|辨[識识]不全|封[盤盘]|估\s*算|假\s*[設设]|[設设]\s*開\s*[獎奖]|開[獎奖]\s*50|尚\s*未\s*[驗验]|未\s*[驗验]\s*[證证]|[驗验]\s*[證证]\s*[）)]|估\s*EV|\bEV\b|倒[數数]\s*\d|傾斜|倾斜|≠|比例|原文已複製|分[鐘钟]前|^\s*捷[徑径]\s*$/;
   function stripOwnHints(text) {
     return text.split('\n').filter(function (l) { return !OWN_HINT_LINE.test(l); }).join('\n');
   }
