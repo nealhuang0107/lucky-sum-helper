@@ -42,9 +42,9 @@ test('S/B/E/O 各 500 種組合（50%）', () => {
 
 console.log('策略 B');
 test('未傾斜 → 跳過，提示格式', () => {
-  const b = C.strategyB({ S: 46, B: 54, E: 45, O: 55 }, DEF);
+  const b = C.strategyB({ S: 48, B: 52, E: 49, O: 51 }, DEF);
   ok(b.every(r => r.status === 'skip'));
-  eq(C.hintText(b), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）');
+  eq(C.hintText(b), '⛔ 跳過（S48/B52、E49/O51 未傾斜）（' + C.REMINDER + '）');
 });
 test('S 36 / B 64 → 押 S 300，動態 EV = 0.5/0.36 − 1', () => {
   const b = C.strategyB({ S: 36, B: 64, E: 50, O: 50 }, DEF);
@@ -57,11 +57,20 @@ test('兩組同時傾斜 → 兩邊都推薦，預算平分且取單位', () => 
   eq(b.map(r => [r.side, r.amount]), [['S', 150], ['O', 150]]);
   ok(/押 S 150.*；押 O 150/.test(C.hintText(b)));
 });
-test('邊界 38/62 觸發、39/61 不觸發', () => {
-  eq(C.strategyB({ S: 62, B: 38, E: 50, O: 50 }, DEF)[0].side, 'B');
-  eq(C.strategyB({ S: 62, B: 38, E: 50, O: 50 }, DEF)[0].status, 'bet');
-  const r = C.strategyB({ S: 39, B: 61, E: 50, O: 50 }, DEF)[0];
+test('預設門檻 46/54：46/54 觸發、47/53 接近但未達、48/52 起無套利空間', () => {
+  eq([DEF.skewLow, DEF.skewHigh], [46, 54]);
+  eq(C.strategyB({ S: 54, B: 46, E: 50, O: 50 }, DEF)[0].side, 'B');
+  eq(C.strategyB({ S: 54, B: 46, E: 50, O: 50 }, DEF)[0].status, 'bet');
+  const r = C.strategyB({ S: 47, B: 53, E: 50, O: 50 }, DEF)[0];
   eq(r.status, 'skip'); eq(r.reason, '接近但未達門檻');
+  eq(C.strategyB({ S: 48, B: 52, E: 50, O: 50 }, DEF)[0].reason, '無套利空間');
+  eq(C.strategyB({ S: 50, B: 50, E: 50, O: 50 }, DEF)[0].reason, '無套利空間');
+});
+test('「接近」跟著自訂門檻走（38/62：39 接近、40 起無套利）', () => {
+  const old = { ...DEF, skewLow: 38, skewHigh: 62 };
+  eq(C.strategyB({ S: 38, B: 62, E: 50, O: 50 }, old)[0].status, 'bet');
+  eq(C.strategyB({ S: 39, B: 61, E: 50, O: 50 }, old)[0].reason, '接近但未達門檻');
+  eq(C.strategyB({ S: 40, B: 60, E: 50, O: 50 }, old)[0].reason, '無套利空間');
 });
 test('抽成扣在動態 EV 上', () => {
   const r = C.strategyB({ S: 36, B: 64, E: 50, O: 50 }, { ...DEF, feePct: 10 })[0];
@@ -77,7 +86,7 @@ test('固定倍數模式：EV = 0.5x − 1；x ≤ 2 一律跳過', () => {
   ok(/S30\/B70 傾斜但 EV ≤ 0/.test(C.hintText(C.strategyB({ S: 30, B: 70, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 1.95 }))));
   const f22 = C.strategyB({ S: 30, B: 70, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 2.2 })[0];
   eq(f22.status, 'bet'); near(f22.evPct, 0.1);
-  eq(C.strategyB({ S: 45, B: 55, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 3 })[0].status, 'skip', '未傾斜也跳過');
+  eq(C.strategyB({ S: 48, B: 52, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 3 })[0].status, 'skip', '未傾斜也跳過');
 });
 test('缺比例 → 辨識不全提示', () => {
   eq(C.hintText(C.strategyB({}, DEF)), '⚠️ 辨識不全：缺 S/B/E/O 比例（' + C.REMINDER + '）');
@@ -96,7 +105,7 @@ test('兩邊都推薦但預算只夠一單位 → 跳過', () => {
 console.log('設定防呆');
 test('壞值回預設、賠率模式只接受 dynamic/fixed', () => {
   const r = C.sanitizeSettingsDetailed({ feePct: 'abc', budget: 2000, unit: 5000, skewLow: 70, oddsMode: 'weird', fixedOdds: 0 });
-  eq(r.settings.feePct, 0); eq(r.settings.budget, 2000); eq(r.settings.unit, 10); eq(r.settings.skewLow, 38);
+  eq(r.settings.feePct, 0); eq(r.settings.budget, 2000); eq(r.settings.unit, 10); eq(r.settings.skewLow, 46);
   eq(r.settings.oddsMode, 'dynamic'); eq(r.settings.fixedOdds, 1.95);
   ok(['feePct', 'unit', 'skewLow', 'oddsMode', 'fixedOdds'].every(k => r.fixed.includes(k)));
   eq(C.sanitizeSettings({ oddsMode: 'fixed' }).oddsMode, 'fixed');
@@ -165,7 +174,7 @@ test('variant-b-missing：B 完全沒讀到，但 S 有標籤 → 用 100−S �
 test('variant-53-dropped：沒標籤又少一個 → 只給 E/O，不猜 S/B 方向', () => {
   const r = C.parseText(fixture('variant-53-dropped.txt'));
   eq(r.pct, { S: null, B: null, E: 46, O: 54 });
-  eq(C.hintText(C.strategyB(r.pct, DEF)), '⚠️ 辨識不全：缺 S/B 比例（' + C.REMINDER + '）');
+  eq(C.hintText(C.strategyB(r.pct, DEF)), '⚠️ 辨識不全：缺 S/B 比例｜✅ 押 E 300｜比例 46%｜估 EV +9%（' + C.REMINDER + '）');
 });
 test('同一個數字不會同時給兩個字母', () => {
   const r = C.parseText('S B E O\n50%\n50%');
@@ -188,11 +197,23 @@ test('空字串不爆炸', () => {
 });
 
 console.log('端到端：截圖文字 → 提示');
-test('real-1 → ⛔ 跳過（S46/B54、E45/O55 未傾斜）', () => {
-  eq(C.hintText(C.strategyB(C.parseText(fixture('real-1-liveText.txt')).pct, DEF)), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）');
+test('real-1（S46/B54、E45/O55）→ 預設 46/54 兩組都押冷門；舊門檻 38/62 則跳過', () => {
+  const pct = C.parseText(fixture('real-1-liveText.txt')).pct;
+  eq(C.hintText(C.strategyB(pct, DEF)), '✅ 押 S 150｜比例 46%｜估 EV +9%；押 E 150｜比例 45%｜估 EV +11%（' + C.REMINDER + '）');
+  eq(C.hintText(C.strategyB(pct, { ...DEF, skewLow: 38, skewHigh: 62 })), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）');
 });
-test('real-4（含舊通知橫幅）→ ⛔ 跳過，沒有辨識不全', () => {
-  eq(runHint(fixture('real-4-with-banner.txt')), '⛔ 跳過（S47/B53、E46/O54 未傾斜）（' + C.REMINDER + '）｜倒數 35s');
+test('real-4（含舊通知橫幅）→ S47 未達、押 E，沒有辨識不全', () => {
+  eq(runHint(fixture('real-4-with-banner.txt')), '✅ 押 E 300｜比例 46%｜估 EV +9%（' + C.REMINDER + '）｜倒數 35s');
+});
+test('新提醒文字「EV 假設開獎 50%，尚未驗證」的橫幅被截到、在任何位置斷行 → 50% 不會被當成比例', () => {
+  const base = fixture('real-4-with-banner.txt').replace(/\r\n/g, '\n');
+  const want = C.parseText(base).pct;
+  const banner = '⚠️ 辨識不全：缺 S/B 比例（' + C.REMINDER + '）';
+  for (let cut = 1; cut < banner.length; cut++) {
+    const t = base.replace('LuckyHint\n', 'LuckyHint\n' + banner.slice(0, cut) + '\n' + banner.slice(cut) + '\n');
+    eq(C.parseText(t).pct, want, '斷在第 ' + cut + ' 字');
+  }
+  eq(C.parseText(base.replace('LuckyHint\n', 'LuckyHint\n（EV 假設開獎\n50%，尚未驗證）\n')).pct, want);
 });
 test('skewed → 押 S 150、押 O 150', () => {
   const h = C.hintText(C.strategyB(C.parseText(fixture('skewed-synthetic.txt')).pct, DEF));
@@ -225,7 +246,7 @@ test('辨識不全 → 原文存進 Scriptable 文件夾、通知帶版本號（
   ok(!runHint(fixture('real-4-chat-overlay.txt')).includes('原文'), '成功時不加尾巴');
 });
 test('捷徑文字 → 一行提示（含倒數）', () => {
-  eq(runHint(fixture('real-1-liveText.txt')), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）｜倒數 6s');
+  eq(runHint(fixture('real-1-liveText.txt')), '✅ 押 S 150｜比例 46%｜估 EV +9%；押 E 150｜比例 45%｜估 EV +11%（' + C.REMINDER + '）｜倒數 6s');
   ok(runHint(fixture('skewed-synthetic.txt')).startsWith('✅ 押 S 150'));
   ok(runHint('').startsWith('⚠️ 辨識不全：缺 S/B/E/O 比例'));
   ok(!runHint('x').includes('\n'), '只有一行');
@@ -279,7 +300,7 @@ test('同一局重複解析只保留最新判斷', () => {
 test('統計：建議次數、命中率、估算盈虧、傾斜頻率', () => {
   const e1 = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0);       // 押 S 300，倍數 1/0.35
   const e2 = entryWith({ S: 50, B: 50, E: 34, O: 66 }, past('SO3 BE14 BE22')); // 押 E 300，倍數 1/0.34
-  const e3 = entryWith({ S: 46, B: 54, E: 45, O: 55 }, past('SE8 SO3 BE14')); // 未傾斜
+  const e3 = entryWith({ S: 48, B: 52, E: 49, O: 51 }, past('SE8 SO3 BE14')); // 未傾斜
   e1.result = 3; e2.result = 15; e3.result = 8;
   const st = C.computeStats([e1, e2, e3]);
   eq(st.rounds, 3); near(st.tiltRate, 2 / 3); eq(st.bCalls, 2); eq(st.bSettled, 2); eq(st.bHits, 1); near(st.bHitRate, 0.5);
@@ -335,29 +356,29 @@ function logOnce(log, pct, prev, min) {
 test('同一局觸發三次 → 一筆，觸發次數 3；缺的比例由後來的讀數補上', () => {
   let r = logOnce([], { S: 35, B: 65, E: null, O: null }, R1, 0);
   eq(r.status, 'new');
-  r = logOnce(r.log, { S: 35, B: 65, E: 45, O: 55 }, R1, 0.2);
+  r = logOnce(r.log, { S: 35, B: 65, E: 48, O: 52 }, R1, 0.2);
   eq(r.status, 'dup');
-  r = logOnce(r.log, { S: 35, B: 65, E: 45, O: 55 }, R1, 0.4);
+  r = logOnce(r.log, { S: 35, B: 65, E: 48, O: 52 }, R1, 0.4);
   eq(r.log.length, 1); eq(r.log[0].seen, 3);
-  eq(r.log[0].pct, { S: 35, B: 65, E: 45, O: 55 });
+  eq(r.log[0].pct, { S: 35, B: 65, E: 48, O: 52 });
   eq(r.log[0].advice.map(a => [a.pair, a.status, a.side]), [['S/B', 'bet', 'S'], ['E/O', 'skip', 'E']]);
   eq(r.log[0].ts, '2026-12-14 16:00:00'); eq(r.log[0].tsLast, '2026-12-14 16:00:24');
   ok(!r.log[0].pctConflict);
 });
 test('同一局兩次比例都完整卻不同 → 保留第一次並標記，統計略過', () => {
-  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1);
-  r = logOnce(r.log, { S: 38, B: 62, E: 45, O: 55 }, R1);
+  let r = logOnce([], { S: 35, B: 65, E: 48, O: 52 }, R1);
+  r = logOnce(r.log, { S: 38, B: 62, E: 48, O: 52 }, R1);
   eq(r.log.length, 1); eq(r.log[0].pct.S, 35); ok(r.log[0].pctConflict);
   r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, shiftIn('SE8', R1));
   const st = C.oddsStats(r.log);
   eq(st.settled, 1); eq(st.conflicts, 1); eq(st.used, 0);
 });
 test('往期讀不到 4 筆 → 不記錄', () => {
-  const r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, past('BE14 BE22 SO5'));
+  const r = logOnce([], { S: 35, B: 65, E: 48, O: 52 }, past('BE14 BE22 SO5'));
   eq(r.status, 'skip'); eq(r.log.length, 0);
 });
 test('下一局的最新往期＝上一局開獎；漏記一局時用位移對回去，漏掉的那局不硬造', () => {
-  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1, 0);
+  let r = logOnce([], { S: 35, B: 65, E: 48, O: 52 }, R1, 0);
   const R2 = shiftIn('SE8', R1);
   r = logOnce(r.log, { S: 60, B: 40, E: 50, O: 50 }, R2, 1);
   eq(r.settled, 1); eq(r.log[0].outcome, { n: 8, code: 'SE' }); eq(r.log[0].shift, 1);
@@ -371,7 +392,7 @@ test('下一局的最新往期＝上一局開獎；漏記一局時用位移對�
   eq(r.log.length, 3); eq(r.log[0].outcome.n, 8); eq(r.log[1].outcome.n, 3);
 });
 test('往期讀歪（中間漏一筆）→ 開獎留空，不猜', () => {
-  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1, 0);
+  let r = logOnce([], { S: 35, B: 65, E: 48, O: 52 }, R1, 0);
   const bad = shiftIn('SE8', R1); bad.splice(3, 1);
   r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, bad, 1);
   eq(r.settled, 0); eq(r.log[0].outcome, null); eq(r.log.length, 2);
@@ -435,7 +456,7 @@ test('統計文字含結論、樣本數、區間、回報', () => {
   ok(t.includes('照工具建議押（10 次'), t);
 });
 test('記錄 CSV 匯出 → 匯入（網頁用）統計一致', () => {
-  let r = logOnce([], { S: 35, B: 65, E: 45, O: 55 }, R1, 0);
+  let r = logOnce([], { S: 35, B: 65, E: 48, O: 52 }, R1, 0);
   r = logOnce(r.log, { S: 60, B: 40, E: 34, O: 66 }, shiftIn('SE8', R1), 1);
   r = logOnce(r.log, { S: 50, B: 50, E: 50, O: 50 }, shiftIn('BO17 SE8', R1), 2);
   const csv = C.logToCsv(r.log);
@@ -472,7 +493,7 @@ test('捷徑執行 → 寫 LuckyHint-log.json、通知尾巴「已記錄 N 局�
   ok(runHintFs(fs, t1).endsWith('｜已記錄 1 局'), '同一局');
   const t2 = t1.replace(/往期\r?\n/, '往期\nSE\n8\n').replace('46%', '36%').replace('54%', '64%');
   const out2 = runHintFs(fs, t2);
-  ok(out2.startsWith('✅ 押 S 300') && out2.endsWith('｜已記錄 2 局'), out2);
+  ok(out2.startsWith('✅ 押 S 150') && out2.endsWith('｜已記錄 2 局'), out2);
   const log = JSON.parse(fs.files['/icloud/LuckyHint-log.json']);
   eq(log.length, 2); eq(log[0].seen, 2); eq(log[0].outcome, { n: 8, code: 'SE' }); eq(log[1].advice[0].status, 'bet');
 });
