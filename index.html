@@ -181,6 +181,16 @@ details.card[open] summary{margin-bottom:8px}
         <button class="btn danger block" id="btnClearHist" type="button">清除全部</button>
       </div>
     </div>
+    <div class="card">
+      <h2>冷門勝率檢驗（比例＝賠率時，冷門真的有 50% 嗎）</h2>
+      <p class="small muted" id="oddsSrc"></p>
+      <pre class="small" id="oddsStats" style="white-space:pre-wrap;margin:0"></pre>
+      <div class="btnrow">
+        <button class="btn block" id="btnImportLog" type="button">匯入手機記錄 CSV</button>
+        <button class="btn block" id="btnOddsLocal" type="button" hidden>改看網頁紀錄</button>
+      </div>
+      <input type="file" id="logFileInput" accept=".csv,text/csv,text/plain" hidden>
+    </div>
     <div class="card"><h2>紀錄</h2><div id="histList"></div></div>
   </section>
 
@@ -443,6 +453,7 @@ details.card[open] summary{margin-bottom:8px}
       '<div><b>' + pctStr(st.tiltRate) + '</b><span>傾斜出現頻率（' + st.tiltRounds + '/' + st.rounds + ' 局）</span></div>' +
       '<div><b>' + st.unsettled + '</b><span>有建議但未開獎</span></div>' +
       '<div><b>' + st.settled + '</b><span>已有開獎號碼的局</span></div>';
+    renderOdds();
     $('#statsA').innerHTML = st.aSettled ? '<p class="small muted">舊版策略 A 紀錄：投入 ' + fmt(st.invested) + '、回收 ' + fmt(st.returned) + '、盈虧 ' + signed(st.pnl) + '、命中 ' + st.hits + '/' + st.aSettled + '</p>' : '';
     if (!records.length) { $('#histList').innerHTML = '<div class="muted">0 筆紀錄</div>'; return; }
     $('#histList').innerHTML = records.map(function (e) {
@@ -459,7 +470,29 @@ details.card[open] summary{margin-bottom:8px}
     }).join('');
   }
 
+  var importedLog = null;   // 匯入的手機記錄（只在這次開啟時顯示，不存）
+  function renderOdds() {
+    var recs = importedLog ? importedLog.records : C.historyToRecords(records);
+    $('#oddsSrc').textContent = importedLog ? '來源：匯入的 ' + importedLog.name : '來源：這個網頁的紀錄（手機 Scriptable 的記錄請匯出 CSV 後匯入）';
+    $('#oddsStats').textContent = C.oddsStatsText(C.oddsStats(recs));
+    $('#btnOddsLocal').hidden = !importedLog;
+  }
+
   function bindHistory() {
+    $('#btnImportLog').onclick = function () { $('#logFileInput').value = ''; $('#logFileInput').click(); };
+    $('#btnOddsLocal').onclick = function () { importedLog = null; renderOdds(); };
+    $('#logFileInput').onchange = function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var recs = C.parseLogCsv(String(rd.result || ''));
+        if (!recs) { toast('不是 LuckyHint「匯出記錄」的 CSV'); return; }
+        importedLog = { name: f.name + '（' + recs.length + ' 局）', records: recs };
+        renderOdds();
+      };
+      rd.readAsText(f);
+    };
     $('#histList').addEventListener('change', function (ev) {
       if (!ev.target.hasAttribute('data-res')) return;
       var id = ev.target.closest('.hist-item').dataset.id;
