@@ -1,16 +1,15 @@
-// 執行：node tests/run-tests.mjs
-// 從 index.html 擷取 CORE:BEGIN ~ CORE:END 的純函式核心，在 vm 裡測試（不需 npm）。
+// 執行：node tests/run-tests.mjs（不需 npm）
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(join(here, '..', 'index.html'), 'utf8');
-const m = html.match(/\/\* ===== CORE:BEGIN[\s\S]*?\*\/([\s\S]*?)\/\* ===== CORE:END/);
-if (!m) { console.error('找不到 CORE 區段'); process.exit(1); }
-const C = vm.runInNewContext(m[1] + '\nLuckyCore;', {});
+const require = createRequire(import.meta.url);
+const C = require('../core.js');
 const fixture = (name) => readFileSync(join(here, 'fixtures', name), 'utf8');
+const hintScript = readFileSync(join(here, '..', 'scriptable', 'LuckyHint.js'), 'utf8');
 
 let pass = 0, fail = 0;
 function test(name, fn) {
@@ -23,181 +22,207 @@ function eq(a, b, msg) {
 }
 function ok(v, msg) { if (!v) throw new Error(msg || '條件不成立'); }
 function near(a, b, eps, msg) { if (Math.abs(a - b) > (eps ?? 1e-9)) throw new Error((msg || '') + ' 期望 ≈' + b + '，實際 ' + a); }
-
 const DEF = C.defaultSettings();
+const past = (s) => s.split(' ').map(x => ({ n: +x.slice(2), code: x.slice(0, 2) }));
 
-console.log('組合數與標準賠率');
-test('組合數加總 = 1000', () => eq(C.COMBOS.reduce((s, c) => s + c, 0), 1000));
-test('組合數與暴力枚舉一致', () => {
+console.log('組合數');
+test('組合數加總 = 1000 且與暴力枚舉一致', () => {
+  eq(C.COMBOS.reduce((s, c) => s + c, 0), 1000);
   const cnt = new Array(28).fill(0);
   for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) for (let c = 0; c < 10; c++) cnt[a + b + c]++;
   eq(Array.from(C.COMBOS), cnt);
 });
-test('標準賠率 = 1000/組合數', () => {
-  near(C.STD_ODDS[0], 1000); near(C.STD_ODDS[13], 1000 / 75); near(C.STD_ODDS[10], 1000 / 63);
+test('標準賠率與規則頁一致（1000x、333x、13.3x）', () => {
+  near(C.STD_ODDS[0], 1000); near(C.STD_ODDS[1], 333.33, 0.01); near(C.STD_ODDS[13], 13.33, 0.01);
 });
-
-console.log('配注');
-test('依 1/賠率 比例分配、單位取整、總額不超過預算', () => {
-  const al = C.allocate([{ n: 12, odds: 61, eff: 61 }, { n: 13, odds: 63, eff: 63 }], 1000, 10);
-  eq(al.total, 1000);
-  ok(al.bets.every(b => b.amount % 10 === 0), '金額要是 10 的倍數');
-  eq(al.bets.map(b => b.amount), [510, 490]);
-  near(al.coverage, (73 + 75) / 1000);
-  const exp = 0.073 * 510 * 61 + 0.075 * 490 * 63;
-  near(al.expReturn, exp, 1e-6); near(al.ev, exp - 1000, 1e-6);
-});
-test('各號回報接近均衡', () => {
-  const al = C.allocate([{ n: 10, odds: 40, eff: 40 }, { n: 14, odds: 50, eff: 50 }, { n: 16, odds: 45, eff: 45 }], 1000, 10);
-  const pays = al.bets.map(b => b.payout);
-  ok(Math.max(...pays) - Math.min(...pays) <= 50 * 10, '回報差距不超過一單位×最高賠率');
-});
-test('預算不足一單位時總額為 0', () => {
-  const al = C.allocate([{ n: 12, odds: 61, eff: 61 }], 5, 10);
-  eq(al.total, 0);
-});
-test('空清單', () => eq(C.allocate([], 1000, 10).total, 0));
-
-console.log('策略 A');
-function stateWith(odds, pool) {
-  const s = C.emptyState(); s.pool = pool;
-  Object.entries(odds).forEach(([n, o]) => { s.odds[+n] = o; });
-  return s;
-}
-test('溢價 ≥ 2.5 倍且獎池達標 → 下注', () => {
-  const r = C.strategyA(stateWith({ 12: 61, 13: 63, 10: 16, 14: 12 }, 500000), DEF);
-  eq(r.status, 'bet'); eq(r.picks.map(p => p.n), [12, 13]);
-});
-test('獎池 < 30 萬 → 跳過', () => {
-  const r = C.strategyA(stateWith({ 12: 61 }, 299999), DEF);
-  eq(r.status, 'skip'); ok(/門檻/.test(r.reasons[0]));
-});
-test('獎池未知且未勾選假設 → 跳過；勾選 → 可下注', () => {
-  const s = stateWith({ 12: 61 }, null);
-  eq(C.strategyA(s, DEF).status, 'skip');
-  s.poolAssumed = true;
-  eq(C.strategyA(s, DEF).status, 'bet');
-});
-test('剛好 2.5 倍算通過、略低不通過', () => {
-  const std13 = 1000 / 75;
-  eq(C.strategyA(stateWith({ 13: std13 * 2.5 }, 400000), DEF).status, 'bet');
-  eq(C.strategyA(stateWith({ 13: std13 * 2.49 }, 400000), DEF).status, 'skip');
-});
-test('平台抽成會讓原本過門檻的號碼不過', () => {
-  const s = stateWith({ 13: 34 }, 400000); // 34/13.33 = 2.55
-  eq(C.strategyA(s, DEF).status, 'bet');
-  eq(C.strategyA(s, { ...DEF, feePct: 5 }).status, 'skip'); // 32.3/13.33 = 2.42
-});
-test('擴展區 8~19 也掃描，核心區排前面；7 與 20 不掃', () => {
-  const r = C.strategyA(stateWith({ 8: 60, 19: 60, 15: 40, 7: 200, 20: 200 }, 400000), DEF);
-  eq(r.picks.map(p => p.n), [15, 8, 19]);
-  eq(r.picks.map(p => p.zone), ['core', 'ext', 'ext']);
-});
-test('EV 扣抽成', () => {
-  const r0 = C.strategyA(stateWith({ 13: 60 }, 400000), DEF);
-  const r5 = C.strategyA(stateWith({ 13: 60 }, 400000), { ...DEF, feePct: 5 });
-  near(r0.alloc.expReturn, 0.075 * 1000 * 60, 1e-6);
-  near(r5.alloc.expReturn, 0.075 * 1000 * 57, 1e-6);
+test('S/B/E/O 各 500 種組合（50%）', () => {
+  const p = (f) => C.COMBOS.reduce((s, c, n) => s + (f(n) ? c : 0), 0);
+  eq([p(n => n <= 13), p(n => n >= 14), p(n => n % 2 === 0), p(n => n % 2 === 1)], [500, 500, 500, 500]);
 });
 
 console.log('策略 B');
-test('S 35 / B 65 → 反壓 S', () => {
-  const [sb, eo] = C.strategyB({ S: 35, B: 65, E: 47, O: 53 }, DEF);
-  eq(sb.status, 'bet'); eq(sb.side, 'S');
-  eq(eo.status, 'skip'); ok(/無套利空間/.test(eo.reason));
+test('未傾斜 → 跳過，提示格式', () => {
+  const b = C.strategyB({ S: 46, B: 54, E: 45, O: 55 }, DEF);
+  ok(b.every(r => r.status === 'skip'));
+  eq(C.hintText(b), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）');
 });
-test('邊界 38 / 62 觸發', () => eq(C.strategyB({ S: 62, B: 38, E: 50, O: 50 }, DEF)[0].side, 'B'));
-test('39 / 61 → 接近但未達門檻', () => {
+test('S 36 / B 64 → 押 S 300，動態 EV = 0.5/0.36 − 1', () => {
+  const b = C.strategyB({ S: 36, B: 64, E: 50, O: 50 }, DEF);
+  eq(b[0].status, 'bet'); eq(b[0].side, 'S'); eq(b[0].amount, 300);
+  near(b[0].evPct, 0.5 / 0.36 - 1);
+  eq(C.hintText(b), '✅ 押 S 300｜比例 36%｜估 EV +39%（' + C.REMINDER + '）');
+});
+test('兩組同時傾斜 → 兩邊都推薦，預算平分且取單位', () => {
+  const b = C.strategyB({ S: 35, B: 65, E: 66, O: 34 }, { ...DEF, budget: 310 });
+  eq(b.map(r => [r.side, r.amount]), [['S', 150], ['O', 150]]);
+  ok(/押 S 150.*；押 O 150/.test(C.hintText(b)));
+});
+test('邊界 38/62 觸發、39/61 不觸發', () => {
+  eq(C.strategyB({ S: 62, B: 38, E: 50, O: 50 }, DEF)[0].side, 'B');
+  eq(C.strategyB({ S: 62, B: 38, E: 50, O: 50 }, DEF)[0].status, 'bet');
   const r = C.strategyB({ S: 39, B: 61, E: 50, O: 50 }, DEF)[0];
-  eq(r.status, 'skip'); ok(/未達門檻/.test(r.reason));
+  eq(r.status, 'skip'); eq(r.reason, '接近但未達門檻');
 });
-test('E/O 傾斜反壓', () => eq(C.strategyB({ S: 50, B: 50, E: 70, O: 30 }, DEF)[1].side, 'O'));
-test('缺比例 → unknown', () => eq(C.strategyB({ S: null, B: 60 }, DEF)[0].status, 'unknown'));
-test('自訂門檻 40/60', () => eq(C.strategyB({ S: 40, B: 60, E: 50, O: 50 }, { ...DEF, skewLow: 40, skewHigh: 60 })[0].status, 'bet'));
+test('抽成扣在動態 EV 上', () => {
+  const r = C.strategyB({ S: 36, B: 64, E: 50, O: 50 }, { ...DEF, feePct: 10 })[0];
+  near(r.evPct, 0.5 * 0.9 / 0.36 - 1);
+});
+test('抽成大到 EV ≤ 0 → 跳過', () => {
+  const r = C.strategyB({ S: 38, B: 62, E: 50, O: 50 }, { ...DEF, feePct: 30 })[0]; // 0.5*0.7/0.38 = 0.92
+  eq(r.status, 'skip'); eq(r.reason, '傾斜但 EV ≤ 0');
+});
+test('固定倍數模式：EV = 0.5x − 1；x ≤ 2 一律跳過', () => {
+  const f195 = C.strategyB({ S: 30, B: 70, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 1.95 })[0];
+  eq(f195.status, 'skip'); near(f195.evPct, -0.025);
+  ok(/S30\/B70 傾斜但 EV ≤ 0/.test(C.hintText(C.strategyB({ S: 30, B: 70, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 1.95 }))));
+  const f22 = C.strategyB({ S: 30, B: 70, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 2.2 })[0];
+  eq(f22.status, 'bet'); near(f22.evPct, 0.1);
+  eq(C.strategyB({ S: 45, B: 55, E: 50, O: 50 }, { ...DEF, oddsMode: 'fixed', fixedOdds: 3 })[0].status, 'skip', '未傾斜也跳過');
+});
+test('缺比例 → 辨識不全提示', () => {
+  eq(C.hintText(C.strategyB({}, DEF)), '⚠️ 辨識不全：缺 S/B/E/O 比例（' + C.REMINDER + '）');
+  const h = C.hintText(C.strategyB({ S: 35, B: 65 }, DEF));
+  ok(h.startsWith('⚠️ 辨識不全：缺 E/O 比例｜✅ 押 S 300'), h);
+});
+test('比例加總不是 100 → 比例異常', () => {
+  const b = C.strategyB({ S: 46, B: 64, E: 45, O: 55 }, DEF);
+  eq(b[0].status, 'bad'); ok(/比例異常 S46\+B64≠100/.test(C.hintText(b)));
+});
+test('兩邊都推薦但預算只夠一單位 → 跳過', () => {
+  const b = C.strategyB({ S: 30, B: 70, E: 30, O: 70 }, { ...DEF, budget: 10, unit: 10 });
+  ok(b.every(r => r.status === 'skip' && r.reason === '預算不足一個下注單位'));
+});
 
 console.log('設定防呆');
-test('壞值回預設', () => {
-  const r = C.sanitizeSettingsDetailed({ feePct: 'abc', premiumMult: -1, budget: 2000, unit: 5000, skewLow: 70, skewHigh: 60 });
-  eq(r.settings.feePct, 0); eq(r.settings.premiumMult, 2.5); eq(r.settings.budget, 2000);
-  eq(r.settings.skewLow, 38); eq(r.settings.skewHigh, 60); eq(r.settings.unit, 10);
-  ok(r.fixed.includes('feePct') && r.fixed.includes('unit'), '要回報被修正的欄位');
+test('壞值回預設、賠率模式只接受 dynamic/fixed', () => {
+  const r = C.sanitizeSettingsDetailed({ feePct: 'abc', budget: 2000, unit: 5000, skewLow: 70, oddsMode: 'weird', fixedOdds: 0 });
+  eq(r.settings.feePct, 0); eq(r.settings.budget, 2000); eq(r.settings.unit, 10); eq(r.settings.skewLow, 38);
+  eq(r.settings.oddsMode, 'dynamic'); eq(r.settings.fixedOdds, 1.95);
+  ok(['feePct', 'unit', 'skewLow', 'oddsMode', 'fixedOdds'].every(k => r.fixed.includes(k)));
+  eq(C.sanitizeSettings({ oddsMode: 'fixed' }).oddsMode, 'fixed');
 });
 test('null / 非物件 → 全預設', () => { eq(C.sanitizeSettings(null), DEF); eq(C.sanitizeSettings('x'), DEF); });
 
-console.log('Parser');
-const EXPECT_A = [980, 320, 150, 95, 60, 44, 33, 26, 21, 17, 16, 15, 61, 63, 12, 13, 14, 15, 18, 22, 27, 34, 46, 65, 98, 160, 330, 990];
-test('iOS 原況文字（號碼/賠率交錯）', () => {
-  const r = C.parseText(fixture('sample-interleaved.txt'));
-  eq(r.pool, 1286450); eq(r.pct, { S: 46, B: 54, E: 45, O: 55 });
-  eq(Array.from(r.odds), EXPECT_A); eq(r.layout, 'interleaved');
+console.log('Parser（依真實截圖轉寫）');
+test('real-1：Live Text 逐行，格下為下注金額、橫幅含逗號金額、餘額 87.37k', () => {
+  const r = C.parseText(fixture('real-1-liveText.txt'));
+  eq(r.pool, 1140684); eq(r.players, 138); eq(r.countdown, 6);
+  eq(r.pct, { S: 46, B: 54, E: 45, O: 55 });
+  eq(r.past, past('BE14 BE22 SO5 SO9 SO7 BO19 SO13 BE16 BE18 SO7'));
+  eq(r.warnings, []);
 });
-test('整排號碼、整排賠率（含賠率值等於號碼的陷阱）', () => {
-  const r = C.parseText(fixture('sample-rows.txt'));
-  eq(r.pool, 856300); eq(r.pct, { S: 35, B: 65, E: 47, O: 53 });
-  eq(Array.from(r.odds), [1000, 330, 160, 98, 64, 46, 34, 27, 22, 18, 16, 14, 13, 13, 40, 30, 15, 16, 18, 23, 28, 35, 47, 66, 99, 165, 320, 1010]);
-  eq(r.layout, 'rows');
+test('real-2：標籤與百分比交錯、O 被讀成 0、往期字母拆行', () => {
+  const r = C.parseText(fixture('real-2-columns.txt'));
+  eq(r.pool, 690076); eq(r.players, 98); eq(r.countdown, 12);
+  eq(r.pct, { S: 51, B: 49, E: 43, O: 57 });
+  eq(r.past, past('SO5 SO11 BE20 SE12 BE14 SO3 BO17 SE8 BO21 SE6'));
 });
-test('Tesseract 風格雜訊、無逗號獎池、缺一格', () => {
-  const r = C.parseText(fixture('sample-noisy.txt'));
-  eq(r.pool, 1286450); eq(r.pct, { S: 46, B: 54, E: 45, O: 55 });
-  const exp = EXPECT_A.slice(); exp[25] = null;
-  eq(Array.from(r.odds), exp);
-  ok(r.warnings.some(w => /1 格/.test(w)), '要警告缺格');
+test('real-3：順序打亂、沒有「往期」字樣、往期字母黏號碼', () => {
+  const r = C.parseText(fixture('real-3-scrambled.txt'));
+  eq(r.pool, 860376); eq(r.players, 112); eq(r.countdown, 11);
+  eq(r.pct, { S: 51, B: 49, E: 43, O: 57 });
+  eq(r.past, past('SE8 BO15 SO11 BE22 SE4 BO21 SO9 BE14 SE10 BO23'));
 });
-test('全形數字與 % 正規化', () => {
-  const r = C.parseText('獎池 ３２０，０００ Ｓ ４０％ B 60% E 50% O 50%');
-  eq(r.pool, 320000); eq(r.pct.S, 40);
+test('往期字母與號碼分兩串也能對上', () => {
+  const r = C.parseText('往期\nNew\nBE SO SE BO\n14 5 8 19');
+  eq(r.past, past('BE14 SO5 SE8 BO19'));
 });
+test('字母與號碼不一致的往期丟掉', () => eq(C.parseText('往期 BE 5 SO 7').past, past('SO7')));
+test('有「獎池」關鍵字時以關鍵字為準（貼文字用）', () => eq(C.parseText('獎池 1,234,567 某玩家 獲得 9,999,999').pool, 1234567));
+test('全形數字正規化', () => eq(C.parseText('１２３４５６ Ｓ ４０％').pool, 123456));
 test('空字串不爆炸', () => {
   const r = C.parseText('');
-  eq(r.pool, null); eq(r.odds.filter(x => x !== null).length, 0);
-});
-test('確認表標黃：缺格、低於 0.3 倍', () => {
-  const s = C.emptyState(); s.odds[13] = 2; s.odds[12] = 61;
-  const f = C.validate(s);
-  eq(f.cells[13], 'low'); eq(f.cells[12], 'ok'); eq(f.cells[0], 'missing'); eq(f.pool, 'missing');
-});
-test('S+B 不合 100 標黃', () => {
-  const s = C.emptyState(); s.pct = { S: 46, B: 64, E: 45, O: 55 };
-  const f = C.validate(s); eq(f.pct.S, 'bad'); eq(f.pct.E, 'ok');
+  eq(r.pool, null); eq(r.past, []); eq(r.pct, { S: null, B: null, E: null, O: null });
 });
 
-console.log('端到端');
-test('樣本 1：策略 A 推 12、13；B 無套利', () => {
-  const r = C.parseText(fixture('sample-interleaved.txt'));
-  const s = C.emptyState(); Object.assign(s, { pool: r.pool, pct: r.pct, odds: r.odds });
-  const an = C.analyze(s, DEF);
-  ok(an.go); eq(an.a.picks.map(p => p.n), [12, 13]); ok(an.b.every(b => b.status === 'skip'));
+console.log('端到端：截圖文字 → 提示');
+test('real-1 → ⛔ 跳過（S46/B54、E45/O55 未傾斜）', () => {
+  eq(C.hintText(C.strategyB(C.parseText(fixture('real-1-liveText.txt')).pct, DEF)), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）');
 });
-test('樣本 2：A 推 14、B 推 S', () => {
-  const r = C.parseText(fixture('sample-rows.txt'));
-  const s = C.emptyState(); Object.assign(s, { pool: r.pool, pct: r.pct, odds: r.odds });
-  const an = C.analyze(s, DEF);
-  eq(an.a.picks.map(p => p.n), [14]); eq(an.b[0].side, 'S');
+test('skewed → 押 S 150、押 O 150', () => {
+  const h = C.hintText(C.strategyB(C.parseText(fixture('skewed-synthetic.txt')).pct, DEF));
+  eq(h, '✅ 押 S 150｜比例 35%｜估 EV +43%；押 O 150｜比例 34%｜估 EV +47%（' + C.REMINDER + '）');
+});
+
+console.log('Scriptable 腳本');
+function runHint(param) {
+  const ctx = { args: { shortcutParameter: param }, module: { exports: {} } };
+  vm.runInNewContext(hintScript, ctx);
+  return ctx.module.exports.output;
+}
+test('LuckyHint.js 內嵌的 core 與 core.js 同步', () => {
+  const core = readFileSync(join(here, '..', 'core.js'), 'utf8').replace(/\r\n/g, '\n');
+  ok(hintScript.replace(/\r\n/g, '\n').includes(core), '請執行 node scripts/build-scriptable.mjs');
+});
+test('捷徑文字 → 一行提示（含倒數）', () => {
+  eq(runHint(fixture('real-1-liveText.txt')), '⛔ 跳過（S46/B54、E45/O55 未傾斜）（' + C.REMINDER + '）｜倒數 6s');
+  ok(runHint(fixture('skewed-synthetic.txt')).startsWith('✅ 押 S 150'));
+  ok(runHint('').startsWith('⚠️ 辨識不全：缺 S/B/E/O 比例'));
+  ok(!runHint('x').includes('\n'), '只有一行');
+});
+
+console.log('策略 A（手動區）');
+function stateWith(odds, pool) { const s = C.emptyState(); s.pool = pool; Object.entries(odds).forEach(([n, o]) => { s.odds[+n] = o; }); return s; }
+test('配注依 1/賠率、單位取整', () => {
+  const al = C.allocate([{ n: 12, odds: 61, eff: 61 }, { n: 13, odds: 63, eff: 63 }], 1000, 10);
+  eq(al.bets.map(b => b.amount), [510, 490]); near(al.coverage, 0.148);
+});
+test('溢價 ≥ 2.5 倍且獎池達標 → 推薦；獎池不足 → 跳過', () => {
+  eq(C.strategyA(stateWith({ 12: 61, 13: 63, 10: 16 }, 500000), DEF).picks.map(p => p.n), [12, 13]);
+  eq(C.strategyA(stateWith({ 12: 61 }, 299999), DEF).status, 'skip');
 });
 
 console.log('歷史紀錄');
-test('記錄、結算、統計、CSV', () => {
-  const s = stateWith({ 12: 61, 13: 63 }, 500000); s.pct = { S: 35, B: 65, E: 50, O: 50 };
-  const an = C.analyze(s, DEF);
-  const e1 = C.makeEntry(s, an, new Date(2026, 11, 14, 9, 5, 7));
-  eq(e1.ts, '2026-12-14 09:05:07'); eq(e1.total, 1000); eq(e1.bSides.map(b => b.side), ['S']);
-  const e2 = JSON.parse(JSON.stringify(e1)); e2.id = 'b';
-  e1.result = 13; e2.result = 20;
-  const st = C.computeStats([e1, e2]);
-  eq(st.settled, 2); eq(st.invested, 2000); near(st.returned, 490 * 63); eq(st.hits, 1); near(st.hitRate, 0.5);
-  eq(st.bCalls, 2); eq(st.bHits, 1);
-  const csv = C.toCsv([e1, e2]);
-  ok(csv.split('\r\n').length === 3, 'CSV 3 行'); ok(csv.includes('2026-12-14 09:05:07'));
+const P0 = past('BE14 BE22 SO5 SO9 SO7 BO19');
+function entryWith(pct, prev, now) {
+  const b = C.strategyB(pct, DEF);
+  return C.makeEntry({ pool: 100000, pct, past: prev }, b, now || new Date(2026, 11, 14, 16, 23, 0));
+}
+test('makeEntry 記錄建議、傾斜、往期', () => {
+  const e = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0);
+  eq(e.ts, '2026-12-14 16:23:00'); eq(e.tilted, true); eq(e.bSides.map(b => [b.side, b.amount]), [['S', 300]]);
+  eq(e.prevResults.length, 6);
 });
-test('未開獎不計入盈虧', () => {
-  const e = { id: 'x', ts: 't', pool: 1, picks: [{ n: 1, odds: 2, eff: 2, amount: 10 }], total: 10, bSides: [], result: null };
-  const st = C.computeStats([e]); eq(st.settled, 0); eq(st.unsettled, 1); eq(st.hitRate, null);
+test('自動補登：往期往後移一格，最新那筆就是本局開獎', () => {
+  const e = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0);
+  const n = C.autoSettle([e], past('SO3 BE14 BE22 SO5 SO9 SO7 BO19'));
+  eq(n, 1); eq(e.result, 3); eq(e.resultSrc, 'auto');
 });
-test('歷史資料防呆：壞資料剔除', () => {
+test('自動補登：中間隔了好幾局也找得到', () => {
+  const e = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0);
+  C.autoSettle([e], past('SE8 BO17 SO3 BE14 BE22 SO5 SO9'));
+  eq(e.result, 3);
+});
+test('自動補登：同一局（往期沒動）不補、對不上不補', () => {
+  const e = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0);
+  eq(C.autoSettle([e], P0), 0); eq(e.result, null);
+  eq(C.autoSettle([e], past('SO3 BE16 BE22 SO5')), 0);
+});
+test('同一局重複解析只保留最新判斷', () => {
+  let list = [];
+  list = C.upsertEntry(list, entryWith({ S: 40, B: 60, E: 50, O: 50 }, P0));
+  list = C.upsertEntry(list, entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0));
+  eq(list.length, 1); eq(list[0].pct.S, 35);
+  list = C.upsertEntry(list, entryWith({ S: 50, B: 50, E: 50, O: 50 }, past('SO3 BE14 BE22 SO5')));
+  eq(list.length, 2);
+});
+test('統計：建議次數、命中率、估算盈虧、傾斜頻率', () => {
+  const e1 = entryWith({ S: 35, B: 65, E: 50, O: 50 }, P0);       // 押 S 300，倍數 1/0.35
+  const e2 = entryWith({ S: 50, B: 50, E: 34, O: 66 }, past('SO3 BE14 BE22')); // 押 E 300，倍數 1/0.34
+  const e3 = entryWith({ S: 46, B: 54, E: 45, O: 55 }, past('SE8 SO3 BE14')); // 未傾斜
+  e1.result = 3; e2.result = 15; e3.result = 8;
+  const st = C.computeStats([e1, e2, e3]);
+  eq(st.rounds, 3); near(st.tiltRate, 2 / 3); eq(st.bCalls, 2); eq(st.bSettled, 2); eq(st.bHits, 1); near(st.bHitRate, 0.5);
+  near(st.bPnl, 300 * (1 / 0.35 - 1) - 300, 1e-6); eq(st.bInvested, 600);
+  const csv = C.toCsv([e1, e2, e3]);
+  eq(csv.split('\r\n').length, 4); ok(csv.includes('2026-12-14 16:23:00'));
+});
+test('歷史資料防呆：壞資料剔除、v1 舊紀錄可讀', () => {
   eq(C.sanitizeHistory('garbage'), []);
-  eq(C.sanitizeHistory([null, { id: 1 }, { id: 'a', ts: 't', picks: [], bSides: [], result: 99 }]).length, 0);
-  eq(C.sanitizeHistory([{ id: 'a', ts: 't', picks: [], bSides: [], result: 5, total: 0 }]).length, 1);
+  eq(C.sanitizeHistory([null, { id: 1 }, { id: 'a', ts: 't', result: 99 }]).length, 0);
+  const v1 = C.sanitizeHistory([{ id: 'a', ts: 't', pool: 1, picks: [{ n: 12, odds: 61, eff: 61, amount: 500 }], total: 500, bSides: [{ pair: 'S/B', side: 'S', share: 35 }], result: 12 }]);
+  eq(v1.length, 1); eq(v1[0].resultSrc, 'manual'); eq(v1[0].prevResults, []);
+  const st = C.computeStats(v1); eq(st.hits, 1); eq(st.bHits, 1);
 });
 
 console.log(`\n通過 ${pass}，失敗 ${fail}`);
